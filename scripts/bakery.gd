@@ -46,6 +46,7 @@ var displayed_look := ""
 var _fire: MeshInstance3D
 var oven_trim: MeshInstance3D
 var mastery_badge: MeshInstance3D
+var keepsakes := {}
 var _extra: MeshInstance3D
 var _trays: Dictionary
 var _stock: Dictionary
@@ -62,6 +63,7 @@ func _ready() -> void:
 	_pantry()
 	_display()
 	_till()
+	_keepsakes()
 	_greenery()
 	g.build(self, "Shop")
 	for id in _trim_builders:
@@ -440,6 +442,32 @@ func _till() -> void:
 	g.box(Vector3(0, 0.109, 0.393), Vector3(0.374, 0.058, 0.045), GOLD)
 	g.box(Vector3(-0.134, 0.561, -0.17), Vector3(0.258, 0.154, 0.027), IVORY, 0, Vector3(0.139, 0, 0))
 
+func _keepsakes() -> void:
+	for chapter in ["S","W","G"]:
+		var display := Geometry.new()
+		display.place(TILL + Vector3(-0.51,1.073,-0.12),-0.15)
+		display.cyl(Vector3(0,0.04,0),0.31,0.08,WOOD)
+		display.cyl(Vector3(0,0.097,0),0.28,0.034,GOLD)
+		match chapter:
+			"S":
+				display.cyl(Vector3(0,0.28,0),0.255,0.33,GOLD,0.14)
+				display.ball(Vector3(0,0.43,0),Vector3(0.145,0.106,0.145),GOLD)
+				display.cyl(Vector3(0,0.6,0),0.062,0.21,PLUM)
+				display.ring(Vector3(0,0.15,0),0.25,0.026,HONEY)
+			"W":
+				display.ring(Vector3(0.23,0.31,0),0.13,0.04,TEAL,Vector3(PI/2,0,0))
+				display.cyl(Vector3(0,0.3,0),0.17,0.38,TEAL,0.22)
+				display.ring(Vector3(0,0.49,0),0.21,0.023,IVORY)
+				display.cyl(Vector3(0,0.488,0),0.19,0.013,PLUM)
+				display.ball(Vector3(0,0.32,0.193),Vector3(0.08,0.08,0.02),GOLD)
+			"G":
+				display.ring(Vector3(0,0.72,0),0.12,0.028,INK,Vector3(PI/2,0,0))
+				display.ball(Vector3(0,0.38,0),Vector3(0.255,0.276,0.255),RED)
+				for y in [0.17,0.59]: display.cyl(Vector3(0,y,0),0.19,0.07,PLUM)
+				for y in [0.29,0.38,0.47]: display.ring(Vector3(0,y,0),0.25,0.016,GOLD)
+		keepsakes[chapter] = display.build(self,"Keepsake"+chapter)
+		keepsakes[chapter].visible = false
+
 func _greenery() -> void:
 	_planter(Vector3(-5.024, 0.0, -2.288), 1.18, false)
 	_planter(Vector3(-4.834, 0.0, 3.061), 1.08, true)
@@ -577,6 +605,8 @@ static func _pogaca(model: Geometry, at: Vector3, raw: bool) -> void:
 func sync(s: Dictionary, preview := "") -> void:
 	show_look(preview if preview != "" else s.look)
 	mastery_badge.visible = s.mastery_day > 0
+	for chapter in keepsakes:
+		keepsakes[chapter].visible = chapter == s.get("memory","")
 	oven_trim.visible = s.get("oven_upgraded", false)
 	_extra.visible = s.upgraded
 	var left: float = s.oven.get("left", 0)

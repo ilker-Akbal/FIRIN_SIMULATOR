@@ -1,0 +1,165 @@
+import Foundation
+import UIKit
+import GoogleMobileAds
+import UserMessagingPlatform
+
+// This extension is compiled in the same Swift file as FirinNative.
+// No SDK initialization or ad request is performed by the launch path.
+extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
+    private var presenter: UIViewController? {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }),
+              let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController,
+              root.presentedViewController == nil else { return nil }
+        return root
+    }
+
+    private var canRequest: Bool {
+        placement && adSDKReady && consentChecked && ConsentInformation.shared.canRequestAds
+    }
+
+    private func consent(_ action: String) async {
+        defer { end(action) }
+        consentChecked = false
+        do {
+            if action == "privacy" {
+                guard placement, let root = presenter else { status(action, "unavailable"); return }
+                try await ConsentForm.presentPrivacyOptionsForm(from: root)
+            } else {
+                try await ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters())
+                guard placement, let root = presenter else { status(action, "unavailable"); return }
+                try await ConsentForm.loadAndPresentIfRequired(from: root)
+            }
+            guard Self.current === self else { return }
+            consentChecked = true
+            if placement && ConsentInformation.shared.canRequestAds && !adSDKStarted {
+                adSDKStarted = true
+                let sdk = MobileAds.shared
+                sdk.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
+                sdk.requestConfiguration.coarseLocationCollectionEnabled = false
+                sdk.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
+                sdk.disableMediationInitialization()
+                _ = await sdk.start()
+                adSDKReady = true
+            }
+        } catch { status(action, "error") }
+        send("ads", [
+            "allowed": canRequest,
+            "privacy": ConsentInformation.shared.privacyOptionsRequirementStatus == .required
+        ])
+    }
+
+    private func request() -> Request {
+        let request = Request()
+        let extras = Extras()
+        extras.additionalParameters = ["npa": "1"]
+        request.register(extras)
+        return request
+    }
+
+    @objc func hideBanner() {
+        banner?.delegate = nil
+        banner?.removeFromSuperview()
+        banner = nil
+    }
+
+    @objc func layoutBanner() {
+        guard let slot, !noBanners, canRequest, overlay == nil,
+              let controller = presenter, let window = controller.view.window,
+              let id = Bundle.main.object(forInfoDictionaryKey: "FirinBannerUnit") as? String else {
+            hideBanner()
+            return
+        }
+        let scale = window.screen.scale
+        let points = slot.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
+        let area = points.intersection(window.safeAreaLayoutGuide.layoutFrame)
+        let width = floor(area.width)
+        guard width >= 320, area.height > 0 else { hideBanner(); return }
+        var size = largeAnchoredAdaptiveBanner(width: width)
+        if size.size.height > area.height {
+            // Classic anchored adaptive is still supported in SDK 13.
+            // A compact landscape slot must never clip a larger creative.
+            size = currentOrientationAnchoredAdaptiveBanner(width: width)
+        }
+        guard size.size.height > 0, size.size.height <= area.height, size.size.width <= width else {
+            hideBanner()
+            return
+        }
+        let frame = CGRect(x: area.midX - size.size.width / 2, y: area.maxY - size.size.height,
+                           width: size.size.width, height: size.size.height)
+        if let banner, banner.superview === window, banner.frame.size == frame.size {
+            banner.frame = frame
+            return
+        }
+        hideBanner()
+        let view = BannerView(adSize: size)
+        view.adUnitID = id
+        view.rootViewController = controller
+        view.delegate = self
+        view.frame = frame
+        view.isHidden = true
+        banner = view
+        window.addSubview(view)
+        view.load(request())
+    }
+
+    func bannerViewDidReceiveAd(_ view: BannerView) {
+        guard view === banner, canRequest, slot != nil, !noBanners, overlay == nil else { return }
+        layoutBanner()
+        if banner === view { view.isHidden = false }
+    }
+
+    func bannerView(_ view: BannerView, didFailToReceiveAdWithError error: Error) {
+        if view === banner { hideBanner() }
+    }
+
+    private func loadReward(_ id: String) {
+        guard let unit = Bundle.main.object(forInfoDictionaryKey: "FirinRewardedUnit") as? String else {
+            finishReward("unavailable")
+            return
+        }
+        // Timeout applies only before presentation. A late result cannot
+        // present over gameplay or complete a different attempt.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard let self, self.attempt == id, self.rewarded == nil else { return }
+            self.finishReward("unavailable")
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let ad = try await RewardedAd.load(with: unit, request: request())
+                guard attempt == id else { return }
+                guard canRequest, let root = presenter else { finishReward("unavailable"); return }
+                rewarded = ad
+                ad.fullScreenContentDelegate = self
+                ad.present(from: root) { [weak self, weak ad] in
+                    guard let self, let ad, self.rewarded === ad,
+                          self.attempt == id, !self.didEarn else { return }
+                    self.didEarn = true
+                    self.send("earned", ["attempt": id])
+                }
+            } catch {
+                if attempt == id { finishReward("unavailable") }
+            }
+        }
+    }
+
+    func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
+        if rewarded === ad { finishReward(nil) }
+    }
+
+    func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
+        if rewarded === ad { finishReward("error") }
+    }
+
+    private func finishReward(_ failure: String?) {
+        guard let id = attempt else { return }
+        attempt = nil
+        rewarded?.fullScreenContentDelegate = nil
+        rewarded = nil
+        if let failure, !didEarn { status("reward", failure, id) }
+        else { send("closed", ["attempt": id]) }
+        end("reward")
+    }
+}

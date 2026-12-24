@@ -54,6 +54,9 @@ var popup
 var body
 var footer
 var modal := ""
+var trail: Array[String] = []
+var mission := ""
+var chapter := "F"
 var look_preview := "" # HUD only. Empty always displays the last committed look.
 var recipe := "loaf"
 var details := false
@@ -490,6 +493,10 @@ func station(id: String):
 	show_card(id)
 
 func back():
+	if game.commerce.overlay: return
+	if modal in ["market","district","task","withdraw","notebook","memories"]:
+		show_card(trail.pop_back() if not trail.is_empty() else "pause")
+		return
 	if modal in ["looks","mastery"]:
 		show_card("pause")
 		return
@@ -520,6 +527,7 @@ func back():
 		show_card("pause")
 
 func hide_card():
+	if game.commerce.overlay: return
 	if modal=="looks":
 		back()
 		return
@@ -529,6 +537,8 @@ func hide_card():
 		cashier_in_report = false
 		mastery_in_report = false
 	game.pause.panel = false
+	game.commerce.enter("")
+	trail.clear()
 	modal = ""
 	details = false
 	blocked_until = Time.get_ticks_msec()+240
@@ -550,7 +560,25 @@ func apply_look(action: String, id: String):
 		game.sounds.play("error")
 	show_card("looks")
 
+func visit(id: String, key := ""):
+	if game.commerce.overlay or id == modal: return
+	if id == "task": mission = key
+	if id == "district": chapter = "F" if key == "" else key
+	trail.append(modal)
+	show_card(id)
+
+func redraw_card():
+	var previous: String = modal
+	var offset: int = body.get_parent().scroll_vertical
+	show_card(previous)
+	var view = body.get_parent()
+	get_tree().process_frame.connect(func():
+		if is_instance_valid(view) and view.is_inside_tree(): view.scroll_vertical = offset
+	,CONNECT_ONE_SHOT)
+
 func show_card(id: String):
+	if id == "market" and sim.s.day < 2: return
+	game.commerce.enter(id)
 	if id=="mastery" and not sim.s.busy_unlocked: return
 	if id=="looks":
 		if not sim.s.busy_unlocked or sim.s.phase!="prep": return
@@ -566,6 +594,7 @@ func show_card(id: String):
 		popup.queue_free()
 	buttons.clear()
 	modal = id
+	game.commerce._banner()
 	# These two labels sit behind the bottom edge of the preview.
 	goal.visible = id!="looks"
 	pins.shelf.pin.visible = id!="looks"
@@ -584,7 +613,7 @@ func show_card(id: String):
 	var center := CenterContainer.new()
 	popup.add_child(center)
 	center.position = area.position
-	center.size = area.size
+	center.size = area.size - Vector2(0,game.commerce.reserve())
 	# Keep the last row above the fixed footer at the largest touch size.
 	var tight: bool = hit>100 and ((id in ["menu","counter"] and sim.s.pastry_unlocked) or (id=="bulk" and sim.bulk_pending()))
 	var padding := 12 if tight else 20
@@ -592,6 +621,8 @@ func show_card(id: String):
 	var bg := panel(LIGHT,32,25,padding,9)
 	bg.mouse_filter = MOUSE_FILTER_STOP
 	var width := 552
+	if id in ["market","district","task","withdraw","notebook","memories"]: width = 792
+	if id == "report" and sim.s.day >= 2: width = 644
 	if id == "menu" and sim.s.busy_unlocked: width = 888
 	if id in ["production_plan","mastery"] or (id=="pause" and sim.s.busy_unlocked): width = 632
 	bg.custom_minimum_size.x = minf(width,area.size.x-36)
@@ -603,7 +634,8 @@ func show_card(id: String):
 	if id in MARKS: header.add_child(Icon.new(id,50))
 	if id == "production_plan": header.add_child(Icon.new("shelf",50))
 	if id == "upgrade_oven": header.add_child(Icon.new("oven",50))
-	if id == "report": header.add_child(Icon.new("sun",45))
+	if id in ["report","market"]: header.add_child(Icon.new("sun",45))
+	if id in ["district","task","notebook","memories"]: header.add_child(Icon.new("goal",44,TEAL))
 	if id == "mastery": header.add_child(Icon.new("goal",46,TEAL))
 	var title: String = w.name_of(id)
 	if id == "oven" and sim.s.oven_upgraded:
@@ -632,7 +664,7 @@ func show_card(id: String):
 	Cards.build(self)
 	var refresh := func():
 		if is_instance_valid(scroll) and scroll.is_inside_tree():
-			var max_h: float = area.size.y - header.get_combined_minimum_size().y - footer.get_combined_minimum_size().y - 2*(padding+spacing) - 36
+			var max_h: float = center.size.y - header.get_combined_minimum_size().y - footer.get_combined_minimum_size().y - 2*(padding+spacing) - 36
 			scroll.custom_minimum_size.y = minf(max_h,scroll.get_child(0).get_combined_minimum_size().y+4)
 	body.minimum_size_changed.connect(refresh)
 	refresh.call()

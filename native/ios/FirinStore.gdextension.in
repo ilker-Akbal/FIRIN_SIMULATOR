@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "firin_store_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+ios.arm64 = "res://FirinStore.xcframework"
+macos = "res://libFirinEditor.dylib"

@@ -1,0 +1,317 @@
+import Foundation
+import StoreKit
+import UIKit
+import GoogleMobileAds
+import UserMessagingPlatform
+
+// The C++ caller owns its UTF-8 buffer only for the duration of this call.
+@_cdecl("firin_request")
+public func firinRequest(_ generation: UInt64, _ bytes: UnsafePointer<CChar>) {
+    let json = String(cString: bytes)
+    DispatchQueue.main.async {
+        guard let message = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let action = message["type"] as? String else { return }
+        if action == "start", FirinNative.current?.generation != generation {
+            FirinNative.current?.stop()
+            FirinNative.current = FirinNative(generation)
+        }
+        guard let service = FirinNative.current, service.generation == generation else { return }
+        service.handle(action, message)
+    }
+}
+
+@_cdecl("firin_stop")
+public func firinStop(_ generation: UInt64) {
+    DispatchQueue.main.async {
+        guard FirinNative.current?.generation == generation else { return }
+        FirinNative.current?.stop()
+        FirinNative.current = nil
+    }
+}
+
+@MainActor
+final class FirinNative: NSObject {
+    static var current: FirinNative?
+    let generation: UInt64
+    private let bundleID = "com.firinsimulator.bakery"
+    private let products = [
+        "remove_banners": "com.firinsimulator.bakery.remove_banners",
+        "neighborhood_orders": "com.firinsimulator.bakery.neighborhood_orders"
+    ]
+    private var storeProducts = [String: Product]()
+    private var environment: String?
+    private var unfinished = [String: Transaction]()
+    private var updates: Task<Void, Never>?
+    private var revision = 0
+    private var overlay: String?
+    private var placement = false
+    private var noBanners = false
+    private var consentChecked = false
+    private var adSDKStarted = false
+    private var adSDKReady = false
+    private var slot: CGRect?
+    private var banner: BannerView?
+    private var rewarded: RewardedAd?
+    private var attempt: String?
+    private var didEarn = false
+
+    init(_ generation: UInt64) {
+        self.generation = generation
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(hideBanner),
+            name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(layoutBanner),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    func stop() {
+        updates?.cancel()
+        NotificationCenter.default.removeObserver(self)
+        placement = false
+        hideBanner()
+        rewarded?.fullScreenContentDelegate = nil
+        rewarded = nil
+        attempt = nil
+    }
+
+    func send(_ type: String, _ payload: [String: Any] = [:]) {
+        guard Self.current === self else { return }
+        var data = payload
+        data["type"] = type
+        guard let bytes = try? JSONSerialization.data(withJSONObject: data) else { return }
+        String(decoding: bytes, as: UTF8.self).withCString { firin_emit(generation, $0) }
+    }
+
+    func status(_ action: String, _ status: String, _ token: String? = nil) {
+        var data = ["action": action, "status": status]
+        if let token { data["attempt"] = token }
+        send("status", data)
+    }
+
+    func handle(_ action: String, _ data: [String: Any]) {
+        switch action {
+        case "start":
+            guard updates == nil, Bundle.main.bundleIdentifier == bundleID else { return }
+            updates = Task { [weak self] in
+                for await result in Transaction.updates {
+                    guard let self, !Task.isCancelled else { return }
+                    self.receive(result)
+                }
+            }
+            Task { await reconcile() }
+        case "resume":
+            Task { await reconcile() }
+            layoutBanner()
+        case "products":
+            Task { await prices() }
+        case "buy":
+            guard let key = data["product"] as? String, let product = storeProducts[key],
+                  environment != nil, AppStore.canMakePayments, begin(action) else {
+                status(action, "unavailable")
+                return
+            }
+            Task { await buy(product) }
+        case "restore":
+            guard begin(action) else { status(action, "unavailable"); return }
+            Task { await restore() }
+        case "finish":
+            // The game sends this token only after a successful durable entitlement save.
+            guard let token = data["token"] as? String,
+                  let transaction = unfinished.removeValue(forKey: token) else { return }
+            Task { await transaction.finish() }
+        case "placement":
+            placement = data["active"] as? Bool == true
+            if !placement { slot = nil; hideBanner() }
+        case "consent", "privacy":
+            guard placement, begin(action) else { status(action, "unavailable"); return }
+            Task { await consent(action) }
+        case "banner":
+            slot = nil
+            if placement, data["show"] as? Bool == true,
+               let x = data["x"] as? Int, let y = data["y"] as? Int,
+               let width = data["width"] as? Int, let height = data["height"] as? Int,
+               width > 0, height > 0 {
+                slot = CGRect(x: x, y: y, width: width, height: height)
+            }
+            layoutBanner()
+        case "reward":
+            guard let id = data["attempt"] as? String, !id.isEmpty, id != attempt else { return }
+            guard placement, canRequest, attempt == nil, begin(action) else {
+                status(action, "unavailable", id)
+                return
+            }
+            attempt = id
+            didEarn = false
+            loadReward(id)
+        default: break
+        }
+    }
+
+    private func begin(_ name: String) -> Bool {
+        guard Self.current === self, overlay == nil else { return false }
+        overlay = name
+        hideBanner()
+        send("overlay", ["active": true])
+        return true
+    }
+
+    private func end(_ name: String) {
+        guard overlay == name else { return }
+        overlay = nil
+        send("overlay", ["active": false])
+        layoutBanner()
+    }
+}
+
+// MARK: StoreKit 2
+
+extension FirinNative {
+    // An unavailable store must not guess a production or sandbox cache from
+    // the build configuration. A verified transaction can also establish it.
+    private func bind(_ value: String) -> Bool {
+        guard Bundle.main.bundleIdentifier == bundleID else { return false }
+        if let environment { return environment == value }
+        environment = value
+        send("ready", ["environment": value])
+        return true
+    }
+
+    @available(iOS 16.0, *)
+    private func domain(_ environment: AppStore.Environment) -> String? {
+        if environment == .production { return "apple" }
+        if environment == .sandbox || environment == .xcode { return "apple_sandbox" }
+        return nil
+    }
+
+    private func resolveEnvironment() async -> Bool {
+        if #available(iOS 16.0, *) {
+            do {
+                guard case .verified(let app) = try await AppTransaction.shared,
+                      app.bundleID == bundleID, let value = domain(app.environment),
+                      value != "apple" || app.appID == 6851883701 else { return false }
+                return bind(value)
+            } catch { return false }
+        }
+        // iOS 15 predates AppTransaction. A receipt selects a cache only.
+        // Every grant still requires a StoreKit-verified Transaction.
+        guard let url = Bundle.main.appStoreReceiptURL,
+              FileManager.default.fileExists(atPath: url.path) else { return false }
+        switch url.lastPathComponent {
+        case "sandboxReceipt": return bind("apple_sandbox")
+        case "receipt": return bind("apple")
+        default: return false
+        }
+    }
+
+    private func key(_ transaction: Transaction) -> String? {
+        guard transaction.appBundleID == bundleID, transaction.productType == .nonConsumable,
+              let key = products.first(where: { $0.value == transaction.productID })?.key else { return nil }
+        if #available(iOS 16.0, *) {
+            guard let value = domain(transaction.environment), bind(value) else { return nil }
+        } else if let json = try? JSONSerialization.jsonObject(with: transaction.jsonRepresentation) as? [String: Any],
+                  let name = json["environment"] as? String {
+            switch name {
+            case "Production": guard bind("apple") else { return nil }
+            case "Sandbox", "Xcode": guard bind("apple_sandbox") else { return nil }
+            default: return nil
+            }
+        } else if environment == nil { return nil }
+        return key
+    }
+
+    private func deliver(_ transaction: Transaction, as key: String) {
+        let token = String(transaction.id)
+        if key == "remove_banners" { noBanners = true; hideBanner() }
+        unfinished[token] = transaction
+        send("purchase", ["product": key, "token": token])
+    }
+
+    @discardableResult
+    private func receive(_ result: VerificationResult<Transaction>) -> Bool {
+        guard case .verified(let transaction) = result, let key = key(transaction) else {
+            status("buy", "error")
+            return false
+        }
+        revision += 1
+        if transaction.revocationDate != nil {
+            unfinished.removeValue(forKey: String(transaction.id))
+            Task { await reconcile(revoked: key) }
+            return false
+        }
+        deliver(transaction, as: key)
+        return true
+    }
+
+    @discardableResult
+    private func reconcile(revoked: String? = nil) async -> Bool {
+        revision += 1
+        let currentRevision = revision
+        let verifiedApp = await resolveEnvironment()
+        var complete = verifiedApp || revoked != nil
+        var grants = Set<String>()
+        for await result in Transaction.currentEntitlements {
+            guard case .verified(let transaction) = result, let product = key(transaction) else {
+                complete = false
+                continue
+            }
+            if transaction.revocationDate == nil && product != revoked { grants.insert(product) }
+        }
+        guard currentRevision == revision, Self.current === self else { return false }
+        if environment != nil {
+            if complete || grants.contains("remove_banners") {
+                noBanners = grants.contains("remove_banners")
+                if noBanners { hideBanner() }
+            }
+            send("rights", ["products": grants.sorted(), "complete": complete])
+        }
+        for await result in Transaction.unfinished {
+            guard currentRevision == revision, Self.current === self else { return false }
+            if case .verified(let transaction) = result, transaction.revocationDate == nil,
+               let product = key(transaction), product != revoked {
+                deliver(transaction, as: product)
+            }
+        }
+        return complete
+    }
+
+    private func prices() async {
+        do {
+            let result = try await Product.products(for: Array(products.values))
+            var prices = [String: String]()
+            storeProducts.removeAll()
+            for (key, id) in products {
+                if let product = result.first(where: { $0.id == id && $0.type == .nonConsumable }) {
+                    storeProducts[key] = product
+                    prices[key] = product.displayPrice
+                }
+            }
+            send("products", ["prices": prices])
+            if prices.isEmpty { status("products", "unavailable") }
+        } catch { status("products", "offline") }
+    }
+
+    private func buy(_ product: Product) async {
+        defer { end("buy") }
+        do {
+            switch try await product.purchase() {
+            case .success(let result): receive(result)
+            case .userCancelled: status("buy", "cancelled")
+            case .pending: status("buy", "pending")
+            @unknown default: status("buy", "error")
+            }
+        } catch StoreKitError.userCancelled { status("buy", "cancelled") }
+        catch StoreKitError.networkError { status("buy", "offline") }
+        catch { status("buy", "error") }
+    }
+
+    private func restore() async {
+        defer { end("restore") }
+        do {
+            try await AppStore.sync()
+            let reconciled = await reconcile()
+            status("restore", reconciled ? "success" : "error")
+        } catch StoreKitError.userCancelled { status("restore", "cancelled") }
+        catch StoreKitError.networkError { status("restore", "offline") }
+        catch { status("restore", "error") }
+    }
+}

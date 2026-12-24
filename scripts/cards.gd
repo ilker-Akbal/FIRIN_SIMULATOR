@@ -3,10 +3,16 @@ extends RefCounted
 const B = preload("res://scripts/balance.gd")
 const Looks = preload("res://scripts/looks.gd")
 const Icon = preload("res://scripts/icon.gd")
+const Market = preload("res://scripts/market_cards.gd")
 
 static func build(h):
 	match h.modal:
 		"pause": _pause(h)
+		"market": Market.market(h)
+		"district": Market.district(h)
+		"task","withdraw": Market.task(h)
+		"notebook": Market.notebook(h)
+		"memories": Market.memories(h)
 		"mastery": _mastery(h)
 		"help": _help(h)
 		"report": _report(h)
@@ -171,6 +177,8 @@ static func _station(h):
 					var status: String = w.last_customer_message(s)
 					if not s.service.is_empty():
 						status = w.t("Kart açıkken kasiyer servisi duraklatıldı. Kalan süre %s.", "Cashier service is paused while this card is open. %s left.") % w.seconds(s.service.left)
+					elif s.queue.is_empty() and h.sim.order_pending() and h.sim.daily_sales() >= h.sim.demand():
+						status = w.t("Vardiya bitmeden mahalle işini tamamla.","Complete the neighborhood job before your shift ends.")
 					elif s.queue.is_empty() and status.is_empty():
 						status = w.t("Sıradaki müşterinin gelmesi için kartı kapat.", "Close this card to let the next customer arrive.")
 					elif status.is_empty():
@@ -208,6 +216,7 @@ static func _station(h):
 static func _production_plan(h):
 	var w = h.w
 	var rows: Dictionary = h.sim.production_plan()
+	if h.sim.order_pending(): _text(h,Market.next_stage(h),h.TEAL)
 	for recipe in rows:
 		var counts: Dictionary = rows[recipe]
 		var tile = h.panel(h.PALE,19,16,10)
@@ -227,8 +236,10 @@ static func _production_plan(h):
 		if not h.sim.s.menu[recipe]:
 			title.add_child(h.txt(w.t("Menüde değil","Not on menu"),18,h.SOFT,false,false))
 		top.add_child(h.txt(w.tray_need(counts.trays),21,h.TEAL if counts.trays else h.SOFT))
-		var amounts: String = w.t("Kalan sipariş %d   ·   Rafta %d   ·   Üretimde %d","Orders left %d   ·   On shelf %d   ·   In production %d") % [counts.normal + counts.bulk,counts.shelf,counts.production]
+		var amounts: String = w.t("Kalan sipariş %d   ·   Rafta %d   ·   Üretimde %d","Orders left %d   ·   On shelf %d   ·   In production %d") % [counts.normal + counts.bulk + counts.get("order",0),counts.shelf,counts.production]
 		lines.add_child(h.txt(amounts,20,h.INK,false,false))
+		if counts.get("order",0):
+			lines.add_child(h.txt(w.t("Normal %d · Mahalle %d · Kullanılabilir %d","Regular %d · Neighborhood %d · Available %d") % [counts.normal,counts.order,h.sim.available(recipe)],19,h.SOFT,true,false))
 		if counts.bulk:
 			var split: String = w.t("Normal %d · Kafe %d","Regular %d · Café %d") % [counts.normal,counts.bulk]
 			lines.add_child(h.txt(split,19,h.SOFT,false,false))
@@ -238,7 +249,11 @@ static func _production_plan(h):
 static func _counter_links(h):
 	var s: Dictionary = h.sim.s
 	var w = h.w
-	var has_order: bool = not s.bulk.is_empty() and not s.rescue and (s.phase=="prep" or h.sim.bulk_pending())
+	var has_order: bool = s.order.is_empty() and not s.bulk.is_empty() and not s.rescue and (s.phase=="prep" or h.sim.bulk_pending())
+	if not s.order.is_empty() and not s.rescue:
+		h.body.add_child(h.button(s.order.id+"   ·   "+Market.order_state(w,s.order)+"   ·   "+w.name_of("district"),h.visit.bind("task",s.order.id),"soft","today_order"))
+	elif has_order and s.phase == "prep" and s.bulk.status == "offered":
+		h.body.add_child(h.button(w.name_of("district"),h.visit.bind("district"),"soft","district"))
 	if not has_order and s.phase!="prep": return
 	var row = h.hbox(10)
 	h.body.add_child(row)
@@ -403,7 +418,7 @@ static func _day_choice(h,parent):
 	if s.cashier: costs += w.t(" · Kasiyer %d"," · Cashier %d") % B.WAGE
 	if s.busy_day: costs += w.t(" · Tanıtım %d"," · Promotion %d") % B.PROMOTION
 	lines.add_child(h.txt(costs,18,h.SOFT,true,false))
-	lines.add_child(h.txt(w.t("Kafe siparişi hariç.","Excludes the café order."),18,h.SOFT,true,false))
+	lines.add_child(h.txt(w.t("Dış işler hariç.","Excludes outside jobs."),18,h.SOFT,true,false))
 
 static func _menu(h):
 	var w = h.w
@@ -460,7 +475,7 @@ static func _menu(h):
 static func _pause(h):
 	var w = h.w
 	var s: Dictionary = h.sim.s
-	_text(h,w.t("Günışığı Fırını","Sunrise Bakery")+"   ·   v"+ProjectSettings.get_setting("application/config/version"),h.TEAL,19)
+	_text(h,"Günışığı Fırını   ·   v"+ProjectSettings.get_setting("application/config/version"),h.TEAL,19)
 	var row = h.hbox()
 	h.body.add_child(row)
 	row.add_child(h.button(w.t("Ses açık","Sound on") if h.game.store.settings.sound else w.t("Ses kapalı","Sound off"),func():
@@ -477,7 +492,11 @@ static func _pause(h):
 		h.game.save_game()
 		h.show_card("pause")
 	,"soft","lang"))
-	h.body.add_child(h.button(w.name_of("help"),h.show_card.bind("help"),"soft","help"))
+	var links = h.hbox()
+	h.body.add_child(links)
+	links.add_child(h.button(w.name_of("help"),h.show_card.bind("help"),"soft","help"))
+	if s.day >= 2:
+		links.add_child(h.button(w.name_of("market"),h.visit.bind("market"),"soft","market"))
 	if s.busy_unlocked:
 		var label: String = w.name_of("looks")
 		if s.phase!="prep":
@@ -489,6 +508,11 @@ static func _pause(h):
 		h.body.add_child(shop)
 		shop.add_child(looks)
 		shop.add_child(h.button(w.name_of("mastery"),h.show_card.bind("mastery"),"soft","mastery"))
+	if s.mastery_day or not s.memories.is_empty():
+		var extras = h.hbox()
+		h.body.add_child(extras)
+		if s.mastery_day: extras.add_child(h.button(w.name_of("notebook"),h.visit.bind("notebook"),"soft","notebook"))
+		if not s.memories.is_empty(): extras.add_child(h.button(w.name_of("memories"),h.visit.bind("memories"),"soft","memories"))
 	if w.guiding(s) and s.phase!="report":
 		h.body.add_child(h.button(w.t("Rehberi atla","Skip guide"),h.commit.bind("skip"),"soft","skip"))
 	h.footer.add_child(h.button(w.t("Oyuna dön","Back to game") if s.busy_unlocked else w.t("Devam et","Resume"),h.hide_card,"main","resume"))
@@ -637,10 +661,14 @@ static func _report(h):
 	var normal: int = h.sim.daily_sales()
 	var regular: String = w.t("Normal satış  ·  %d ürün","Regular sales  ·  %d item" if normal==1 else "Regular sales  ·  %d items") % normal
 	if h.details:
+		if d.order_qty:
+			_line(h,regular,d.revenue-d.order_revenue)
+			_line(h,w.t("Mahalle geliri","Neighborhood revenue"),d.order_revenue)
+			_line(h,w.t("Mahalle ürün maliyeti","Neighborhood cost of goods"),d.order_cost)
 		if d.bulk_qty:
 			_line(h,regular,d.revenue-d.bulk_revenue)
 			_line(h,w.t("Toplu satış  ·  %d poğaça","Bulk sale  ·  %d poğaça") % d.bulk_qty,d.bulk_revenue)
-		_line(h,w.t("Satılan ürün maliyeti","Cost of goods sold"),d.cost)
+		_line(h,w.t("Normal ürün maliyeti","Regular cost of goods") if d.order_qty else w.t("Satılan ürün maliyeti","Cost of goods sold"),d.cost-d.order_cost)
 		_line(h,w.t("Hesaplanan günlük gider","Daily expense"),d.expenses)
 		if d.wages: _line(h,w.t("Kasiyer ücreti","Cashier fee"),d.wages)
 		if d.promotion: _line(h,w.t("Tanıtım gideri","Promotion expense"),d.promotion)
@@ -649,16 +677,20 @@ static func _report(h):
 		_line(h,w.t("Faaliyet kârı","Operating profit"),h.sim.profit(),true)
 		_line(h,w.t("Malzeme alımı","Supplies purchased"),d.purchases)
 		_line(h,w.t("Yatırım harcamaları","Investment spending"),d.investment)
+		if d.ad_cash: _line(h,w.t("Reklam ödülü · Gün %d","Ad reward · Day %d") % d.ad_source,"+%d" % d.ad_cash,true)
 	else:
 		if h.mastery_in_report:
 			_badge(h,w.t("Ustalık tamamlandı","Mastery complete")+"  —  "+w.name_of("master_baker"))
-		_line(h,w.t("Satılan ürün","Items sold"),normal+d.bulk_qty)
+		_line(h,w.t("Satılan ürün","Items sold"),normal+d.bulk_qty+d.order_qty)
 		_line(h,w.t("Satış geliri","Sales revenue"),d.revenue)
 		_line(h,w.t("İşletme ödemesi","Operating expense paid"),h.sim.paid_expense())
 		if d.wages: _line(h,w.t("Kasiyer ücreti","Cashier fee"),d.wages)
 		if d.promotion: _line(h,w.t("Tanıtım gideri","Promotion expense"),d.promotion)
-		_line(h,w.t("Kasadaki para","Cash on hand"),s.cash,true)
-		if d.bulk_qty:
+		_line(h,w.t("Kapanış nakdi","Closing cash"),s.closing_cash,true)
+		if s.cash != s.closing_cash: _line(h,w.t("Güncel kasa","Current cash"),s.cash,true)
+		if not s.order.is_empty():
+			_text(h,s.order.id+"  ·  "+Market.order_state(w,s.order)+"  ·  "+w.t("%d ürün","%d items") % d.order_qty,h.TEAL)
+		elif d.bulk_qty:
 			_text(h,regular + w.t("     Kafe  ·  %d poğaça","     Café  ·  %d poğaça") % d.bulk_qty,h.TEAL)
 		elif s.bulk.get("status")=="expired":
 			_text(h,w.t("Kafenin siparişi sona erdi. Stoklar yarına kalır.","The café order expired. Your stock carries over."),h.SOFT)
@@ -670,7 +702,11 @@ static func _report(h):
 			_text(h,w.t("Büyük raf açıldı! Hazırlıkta satış rafına dokun.","Larger display unlocked! Tap the shelf during prep."),h.TEAL)
 		elif s.sold.loaf > 0 and not s.unlocked:
 			_text(h,w.progress(s),h.SOFT)
-	h.footer.add_child(h.button(w.t("Özete dön","Back to summary") if h.details else w.t("Maliyet ve kâr","Costs and profit"),func():
+	var report_links = h.hbox()
+	h.footer.add_child(report_links)
+	if s.day >= 2:
+		report_links.add_child(h.button(w.name_of("market"),h.visit.bind("market"),"soft","market"))
+	report_links.add_child(h.button(w.t("Özete dön","Back to summary") if h.details else w.t("Maliyet ve kâr","Costs and profit"),func():
 		h.details = not h.details
 		h.show_card("report")
 	,"soft","details"))

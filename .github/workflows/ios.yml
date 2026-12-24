@@ -1,0 +1,90 @@
+name: iOS RC2
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Unsigned QA, signed archive only, or upload the signed IPA to TestFlight
+        type: choice
+        options: [unsigned, archive, testflight]
+        default: unsigned
+      simulator:
+        description: Run iPhone and iPad simulator captures after the unsigned archive
+        type: boolean
+        default: true
+      build_number:
+        description: Unused Apple build number, required for signed builds
+        type: string
+        default: ""
+      test_ads_verified:
+        description: AdMob test mode verified for iOS 1.0.0 or all participating devices
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: inputs.mode == 'unsigned' || (github.ref == 'refs/heads/release/1.0.0-rc2' && inputs.test_ads_verified)
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      MODE: ${{ inputs.mode }}
+      SIMULATOR: ${{ inputs.simulator }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      TEST_ADS_VERIFIED: ${{ inputs.test_ads_verified }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Export PCK, build GDExtension and resolve pinned Swift packages
+        run: bash native/ios/build.sh prepare
+      - name: Archive unsigned device build with demo ads
+        if: inputs.mode == 'unsigned'
+        run: bash native/ios/build.sh archive
+      - name: Archive and export signed candidate
+        if: inputs.mode != 'unsigned'
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: bash native/ios/build.sh archive
+      - name: Retain device archive before any simulator checks
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-${{ inputs.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/firin-ios/output/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: ARM64 iOS Simulator launch and isolated QA
+        if: inputs.mode == 'unsigned' && inputs.simulator
+        run: bash native/ios/build.sh simulate
+      - name: Retain simulator evidence
+        if: always() && inputs.mode == 'unsigned' && inputs.simulator
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-simulator-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/firin-ios/output/captures/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload this exact IPA to App Store Connect for TestFlight processing
+        if: inputs.mode == 'testflight' && inputs.test_ads_verified
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ && -n "$ASC_ISSUER_ID" && -n "$ASC_KEY_BASE64" ]]
+          umask 077
+          export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/firin-ios/api-keys"
+          mkdir "$API_PRIVATE_KEYS_DIR"
+          printf '%s' "$ASC_KEY_BASE64" | base64 -D > "$API_PRIVATE_KEYS_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          unset ASC_KEY_BASE64
+          xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/firin-ios/output/Firin.ipa" \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"

@@ -1,0 +1,230 @@
+extends RefCounted
+## Single boundary for store and ad events. Only native observations can grant rights.
+var game
+var bridge
+var environment := ""
+var prices := {}
+var querying := false
+var product_status := ""
+var status := ""
+var activity := ""
+var overlay := false
+var consent_started := false
+var ads_allowed := false
+var needs_privacy := false
+var placement := {}
+var in_slot := false
+var attempt := ""
+var offer_id := ""
+var earned := false
+var suspended := false
+
+func start(owner, provider = null):
+	game = owner
+	if game.testing:
+		bridge = provider
+	elif Engine.has_singleton("FirinStore"):
+		bridge = Engine.get_singleton("FirinStore")
+	if bridge != null:
+		bridge.connect("event",_receive,CONNECT_DEFERRED)
+		_send({"type":"start"})
+
+func shutdown():
+	if bridge != null:
+		bridge.disconnect("event",_receive)
+		_send({"type":"banner","show":false})
+	bridge = null
+	game = null
+
+func _send(message: Dictionary):
+	if bridge != null:
+		bridge.request(JSON.stringify(message))
+
+func owned(id: String) -> bool:
+	return environment != "" and id in game.sim.s.store_rights.get(environment,[])
+
+func lifecycle(background: bool):
+	if suspended == background: return
+	suspended = background
+	if not background: _send({"type":"resume"})
+	_banner()
+
+func enter(card: String):
+	var active: bool = game.sim.s.day >= 2 and card in ["market","report"]
+	if active != in_slot:
+		in_slot = active
+		_send({"type":"placement","active":active})
+	if game.sim.s.day >= 2 and card in ["market","report"] and bridge != null:
+		if not consent_started and not suspended and game.hud.modal != card:
+			consent_started = true
+			_send({"type":"consent"})
+		if card == "market" and game.hud.modal != card and not querying:
+			load_prices()
+	else:
+		_hide_banner()
+	if card == "market" and game.hud.modal != card and activity == "":
+		status = ""
+
+func load_prices():
+	if querying or bridge == null: return
+	querying = true
+	product_status = ""
+	_send({"type":"products"})
+
+func reserve() -> float:
+	if bridge == null or game.sim.s.day < 2 or owned("remove_banners") or game.hud.modal not in ["market","report"]:
+		return 0
+	return maxf(0.15 * game.hud.area.size.y,game.hud.hit * 1.17) + 30
+
+func _hide_banner():
+	if placement.is_empty(): return
+	placement = {}
+	_send({"type":"banner","show":false})
+
+func _banner():
+	var slot := reserve()
+	if slot <= 0 or suspended or not ads_allowed or overlay or activity != "" or game.pause.unfocused:
+		_hide_banner()
+		return
+	var safe: Rect2 = game.hud.area
+	var scale: Vector2 = game.get_viewport().get_screen_transform().get_scale()
+	var rect := Rect2i(Rect2(Vector2(safe.position.x,safe.end.y-slot+30)*scale,Vector2(safe.size.x,slot-30)*scale))
+	var next := {"type":"banner","show":true,"width":rect.size.x,"height":rect.size.y,"x":rect.position.x,"y":rect.position.y}
+	if next != placement:
+		placement = next
+		_send(next)
+
+func request(action: String, product := ""):
+	if bridge == null or game.hud.modal != "market" or activity != "" or overlay: return
+	var msg := {"type":action}
+	match action:
+		"products":
+			load_prices()
+			_refresh()
+			return
+		"buy":
+			if not prices.has(product) or owned(product) or environment == "": return
+			msg.product = product
+		"reward":
+			var offer: Dictionary = game.sim.s.reward_offer
+			if not ads_allowed or offer.is_empty() or game.store.blocked: return
+			offer_id = offer.id
+			attempt = Crypto.new().generate_random_bytes(16).hex_encode()
+			earned = false
+			msg.attempt = attempt
+		"restore","privacy": pass
+		_: return
+	activity = action
+	status = "loading"
+	_refresh()
+	_send(msg)
+
+func _refresh():
+	game.pause.native = overlay or activity != ""
+	_banner()
+	game.skip_step = true
+	var hud = game.hud
+	if hud.modal in ["market","report","task","district"]:
+		hud.redraw_card()
+
+func _persist() -> bool:
+	var ok: bool = game.store.save(game.sim)
+	game.save_error = not ok
+	if not ok: status = "save_error"
+	return ok
+
+func _rights(list: Array, complete: bool) -> bool:
+	var map: Dictionary = game.sim.s.store_rights
+	var old: Array = map.get(environment,[])
+	var updated := [] if complete else old.duplicate()
+	for product in list:
+		if product in game.sim.STORE_PRODUCTS and product not in updated:
+			updated.append(product)
+	if old != updated:
+		map[environment] = updated
+		if not _persist():
+			map[environment] = old
+			return false
+	game.sim.neighborhood_owned = owned("neighborhood_orders")
+	return true
+
+func _pay():
+	var s: Dictionary = game.sim.s
+	var offer: Dictionary = s.reward_offer
+	if earned or offer.get("id") != offer_id or s.reward_paid_day >= offer.day: return
+	earned = true
+	var previous: int = s.reward_paid_day
+	var before: Dictionary = s.daily.duplicate()
+	s.cash += offer.amount
+	s.reward_paid_day = offer.day
+	s.reward_offer = {}
+	if s.phase != "report":
+		s.daily.ad_cash = offer.amount
+		s.daily.ad_source = offer.day
+	if not _persist():
+		s.cash -= offer.amount
+		s.reward_paid_day = previous
+		s.reward_offer = offer
+		s.daily = before
+	else:
+		status = "earned"
+		game.sounds.play("ok")
+
+func _receive(raw: String):
+	if not is_instance_valid(game) or not game.loaded or bridge == null: return
+	var event = JSON.parse_string(raw)
+	if not event is Dictionary: return
+	match event.get("type"):
+		"ready":
+			var env = event.get("environment")
+			if env not in game.sim.STORE_ENVIRONMENTS or (env == "mock" and not game.testing): return
+			environment = env
+			game.sim.neighborhood_owned = owned("neighborhood_orders")
+		"products":
+			querying = false
+			prices.clear()
+			for key in game.sim.STORE_PRODUCTS:
+				var price = event.get("prices",{}).get(key,"")
+				if price is String and price.strip_edges() != "": prices[key] = price
+			product_status = "" if not prices.is_empty() else "unavailable"
+		"rights":
+			if environment == "" or not event.get("products") is Array: return
+			_rights(event.products,event.get("complete",false) == true)
+		"purchase":
+			var token = event.get("token","")
+			if environment == "" or event.get("product") not in game.sim.STORE_PRODUCTS or not token is String or token.is_empty(): return
+			if _rights([event.product],false):
+				_send({"type":"finish","token":token})
+				status = "success"
+			if activity == "buy": activity = ""
+		"ads":
+			ads_allowed = event.get("allowed",false)
+			needs_privacy = event.get("privacy",false)
+		"overlay":
+			overlay = event.get("active",false)
+		"earned","closed":
+			if activity != "reward" or attempt.is_empty() or event.get("attempt") != attempt: return
+			if event.type == "earned":
+				_pay()
+			else:
+				if not earned: status = "cancelled"
+				activity = ""
+				attempt = ""
+		"status":
+			var action = event.get("action","")
+			if action == "products":
+				querying = false
+				prices.clear()
+				product_status = event.get("status","error")
+			elif action == "consent":
+				if not ads_allowed: consent_started = false
+			elif action == activity and activity != "":
+				if action == "reward":
+					if event.get("attempt") != attempt: return
+					attempt = ""
+				if status != "save_error" and (action != "reward" or not earned):
+					status = event.get("status","error")
+				activity = ""
+			else: return
+		_: return
+	_refresh()

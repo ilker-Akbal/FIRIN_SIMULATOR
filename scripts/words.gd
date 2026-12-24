@@ -28,6 +28,12 @@ func name_of(key: String) -> String:
 		"pause": return t("Oyun duraklatıldı", "Paused")
 		"looks": return t("Dükkân görünümü", "Shop appearance")
 		"mastery": return t("Ustalık hedefi", "Mastery goal")
+		"market": return t("Mağaza","Store")
+		"district": return t("Mahalle Siparişleri","Neighborhood Orders")
+		"task": return t("Sipariş kartı","Order details")
+		"withdraw": return t("İptal edilsin mi?","Cancel this order?")
+		"memories": return t("Hatıralar","Keepsakes")
+		"notebook": return t("Mahalle Defteri","Neighborhood Journal")
 		"master_baker": return t("Usta Fırıncı", "Master Baker")
 		"menu": return t("Günün menüsü", "Today's menu")
 		"help": return t("Fırın rehberi", "Bakery guide")
@@ -66,6 +72,22 @@ func reason(code: String) -> String:
 		"bulk_conflict": return t("Poğaçayı günlük menüde satmak için önce kafe siparişini tamamla. İstersen bugünkü menüden poğaçayı çıkar.", "Finish the café order before selling poğaça on today's menu. You can also take poğaça off the menu.")
 		"menu_full": return t("Standart rafta en fazla 2 çeşit sunabilirsin.", "The standard shelf allows up to 2 menu items.")
 		"not_prep": return t("Bu işlem hazırlıkta yapılabilir.", "Only available during prep.")
+		"external_used": return t("Bugünün dış iş hakkı kullanıldı. Yarın tekrar seçebilirsin.","Today's outside job is taken. Choose again tomorrow.")
+		"not_owned": return t("Bu görev Mahalle Siparişleri paketine dahil.","This order is part of the Neighborhood Orders pack.")
+		"order_previous": return t("Önce bölümdeki bir önceki işi tamamla.","Complete the previous order in this chapter first.")
+		"order_pastry": return t("Önce normal poğaça satışını aç.","Unlock regular poğaça sales first.")
+		"order_shelf": return t("Önce büyük rafı al.","Upgrade the display shelf first.")
+		"order_menu": return t("Günün menüsüne üç ürünü de ekle.","Add all three products to today's menu.")
+		"order_busy": return t("Yoğun günü aç ve menüden seç.","Unlock and select Busy day in the menu.")
+		"order_demand": return t("Normal talep yetersiz. Günün menüsünü kontrol et.","Not enough regular orders. Check today's menu.")
+		"order_prep": return t("Açmadan önce kasadan mahalle teslimatını yap.","Deliver the neighborhood order at checkout before opening.")
+		"order_shift": return t("Vardiyada kasadan teslim et.","Deliver at checkout during the shift.")
+		"order_sales": return t("Önce gereken normal satış sayısına ulaş.","Reach the required regular sales count first.")
+		"order_missing": return t("Rafı tamamla. Kasiyerin ayırdığı ürün teslim edilemez.","Restock first. Items reserved by the cashier are unavailable.")
+		"order_closed": return t("Bu aşama kapandı.","This stage is closed.")
+		"order_final": return t("Teslimatlar bitti. Kapanışa kadar tüm normal siparişleri karşıla.","Deliveries done. Serve every regular order by closing.")
+		"book_done": return t("Damga kazanıldı.","Stamp earned.")
+		"in_use": return t("Seçili","Selected")
 		"empty_shelf", "first_day": return t("Önce menüden bir ürünü rafa koy.", "Stock a menu item on the shelf first.")
 		"last_recipe": return t("Menüde en az bir ürün kalmalı.", "Keep at least one menu item.")
 		"owned": return t("Büyük rafı zaten aldın.", "You already own the larger shelf.")
@@ -78,6 +100,10 @@ func reason(code: String) -> String:
 func notice(code: String) -> String:
 	match code:
 		"dough_ready": return t("Hamur hazır!", "Dough ready!")
+		"order_delivered": return t("Mahalle teslimatı yapıldı","Neighborhood delivery made")
+		"order_completed": return t("Mahalle siparişi tamamlandı","Neighborhood order complete")
+		"memory_earned": return t("Yeni hatıra kazandın!","New keepsake earned!")
+		"book_stamp": return t("Deftere yeni damga eklendi!","New journal stamp!")
 		"baked": return t("Tepsi pişti!", "Tray baked!")
 		"shelved": return t("Ürünler rafta", "Shelf stocked")
 		"unlocked": return t("Simit tarifi açıldı!", "Simit unlocked!")
@@ -174,7 +200,7 @@ func hint(sim) -> Array:
 			"sell": return ["",t("Müşteriye servis yapılıyor", "Serving a customer")]
 			"buy": return ["",t("Malzemeler alınıyor", "Collecting supplies")]
 			"upgrade": return ["",t("Yeni raf takılıyor", "Installing the new display")]
-	if not s.pastry_unlocked and s.bulk.get("status") == "offered" and s.phase == "prep" and s.shelf.pogaca >= B.BATCH and not s.rescue:
+	if s.order.is_empty() and not s.pastry_unlocked and s.bulk.get("status") == "offered" and s.phase == "prep" and s.shelf.pogaca >= B.BATCH and not s.rescue:
 		return ["counter", t("Poğaçalar hazır. Kasadaki teklife göz at.", "Pastries ready. Check the offer at the till.")]
 	if sim.can_rescue() and not s.rescue:
 		return ["store", t("Depodan işçilik siparişi al.", "Take a baking contract at the pantry.")]
@@ -192,6 +218,11 @@ func hint(sim) -> Array:
 		if not s.queue.is_empty() and s.shelf[s.queue[0].recipe] > 0:
 			if guide: return ["counter", t("Kasaya dokun ve ilk somununu sat.", "Tap checkout to sell your first loaf.")]
 			return ["counter", t("Sıradaki sipariş", "Next order") + "   ·   " + quantity(s.queue[0].recipe,1)]
+		if sim.order_pending():
+			var due: String = sim.reason("deliver_order",s.order.id,s.day,s.order.stage)
+			if due == "": return ["counter",t("Mahalle teslimatı hazır. Kasaya dokun.","Neighborhood delivery ready. Tap checkout.")]
+			if due == "order_missing": return ["shelf",t("Mahalle işi için üretim planına bak.","Check the production plan for the neighborhood order.")]
+			if s.phase == "prep" and sim.reason("open").begins_with("order_"): return ["counter",reason(sim.reason("open"))]
 		if s.phase == "prep" and sim.reason("open") == "":
 			return ["counter",t("Kasadan dükkânı aç.", "Open the bakery at checkout.")]
 	if not s.oven.is_empty() and s.oven.left <= 0:

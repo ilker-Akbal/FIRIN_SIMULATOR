@@ -7,7 +7,11 @@ const B := preload("res://scripts/balance.gd")
 const Looks := preload("res://scripts/looks.gd")
 const Production := preload("res://scripts/production.gd")
 const Customers := preload("res://scripts/customers.gd")
-const VERSION := 8
+const N := preload("res://scripts/neighborhood.gd")
+const VERSION := 9
+const STORE_ENVIRONMENTS := ["play_test", "play", "apple_sandbox", "apple", "mock"]
+const STORE_PRODUCTS := ["remove_banners", "neighborhood_orders"]
+const NEW_DAILY := {"order_qty":0, "order_revenue":0, "order_cost":0, "ad_cash":0, "ad_source":0}
 const STATIONS := {
 	"prepare": "bench", "bake": "bench", "shelve": "oven",
 	"sell": "counter", "buy": "store", "upgrade": "shelf"
@@ -15,7 +19,8 @@ const STATIONS := {
 const LEDGER := {
 	"revenue": 0, "cost": 0, "expenses": 0, "waived": 0, "wages": 0, "promotion": 0,
 	"investment": 0, "purchases": 0, "labor": 0, "loaf": 0, "simit": 0, "pogaca": 0,
-	"bulk_qty": 0, "bulk_revenue": 0, "bulk_cost": 0
+	"bulk_qty": 0, "bulk_revenue": 0, "bulk_cost": 0,
+	"order_qty": 0, "order_revenue": 0, "order_cost": 0, "ad_cash": 0, "ad_source": 0
 }
 
 var s := {
@@ -32,11 +37,16 @@ var s := {
 	"owned_looks": [Looks.DEFAULT], "look": Looks.DEFAULT, "look_seen": false,
 	"cashier": false, "service": {},
 	"bulk": {}, "bulk_seen": false,
+	"order": {}, "stamps": [], "memories": [], "memory": "",
+	"book": "", "book_stamps": [], "book_profiles": [], "restocked": false,
+	"store_rights": {}, "reward_offer": {}, "reward_paid_day": 0, "closing_cash": 0,
 	"bench": {}, "oven": {}, "player": "center", "job": {},
 	"queue": [], "arrived": 0, "arrival": 0.0, "daily": LEDGER.duplicate()
 }
 var _notices: Array[String] = []
 var mastery_just_earned := false
+# The current provider resolves this from verified rights in its own environment.
+var neighborhood_owned := false
 # Session control only. Saved durations in s always use game seconds.
 var speed := 1
 
@@ -106,6 +116,23 @@ func bulk_pending() -> bool:
 	return s.bulk.get("status") == "accepted"
 
 
+func order_pending() -> bool:
+	return s.order.get("status") == "accepted"
+
+
+func _awaiting_delivery() -> bool:
+	return order_pending() and s.order.stage < N.ORDERS[s.order.id].stages.size()
+
+
+func available(recipe: String) -> int:
+	var reserved: bool = s.service.get("recipe") == recipe or (s.job.get("action") == "sell" and s.job.recipe == recipe)
+	return s.shelf[recipe] - int(reserved)
+
+
+func book_progress(id: String) -> int:
+	return N.book_progress(s, id)
+
+
 func normal_complete() -> bool:
 	return daily_sales() >= demand()
 
@@ -158,19 +185,22 @@ func production_plan() -> Dictionary:
 	for recipe in B.RECIPES:
 		var normal := remaining.count(recipe)
 		var bulk: int = s.bulk.qty if recipe == "pogaca" and bulk_pending() else 0
+		var order := N.remaining(s.order, recipe)
 		var shelf: int = s.shelf[recipe]
 		var production := 0
 		# During a carry the source still owns the tray until placement.
 		for batch in [s.bench, s.oven]:
 			if batch.get("recipe") == recipe and not batch.rescue:
 				production += B.BATCH
-		if not s.menu[recipe] and bulk == 0 and shelf == 0 and production == 0:
+		if not s.menu[recipe] and order == 0 and bulk == 0 and shelf == 0 and production == 0:
 			continue
-		var missing := maxi(0, normal + bulk - shelf - production)
+		var missing := maxi(0, normal + bulk + order - shelf - production)
 		rows[recipe] = {
 			"normal": normal, "bulk": bulk, "shelf": shelf, "production": production,
 			"trays": ceili(missing / float(B.BATCH))
 		}
+		if order_pending():
+			rows[recipe].order = order
 	return rows
 
 
@@ -195,11 +225,37 @@ func _bulk_reason(action: String, offer_day: int) -> String:
 	if s.phase == "open" and s.left <= 0:
 		return "closed"
 	if action == "accept_bulk":
+		if not s.order.is_empty(): return "external_used"
 		return "" if s.phase == "prep" and s.bulk.status == "offered" else "bulk_closed"
 	if not bulk_pending():
 		return "bulk_closed"
-	if action == "deliver_bulk" and s.shelf.pogaca < s.bulk.qty:
+	if action == "deliver_bulk" and available("pogaca") < s.bulk.qty:
 		return "bulk_missing"
+	return ""
+
+
+func _order_reason(action: String, id: String, day: int, stage: int) -> String:
+	if not N.ORDERS.has(id): return "invalid"
+	if day != 0 and day != s.day: return "order_closed"
+	if s.rescue: return "rescue_active"
+	if action == "accept_order":
+		if not bulk_unlocked() or s.bulk.is_empty(): return "locked"
+		if s.phase != "prep": return "not_prep"
+		if not s.order.is_empty() or s.bulk.status != "offered": return "external_used"
+		if id[0] != "F" and not neighborhood_owned: return "not_owned"
+		var previous := N.previous(id)
+		if previous != "" and previous not in s.stamps: return "order_previous"
+		return N.requirements(s, id, demand())
+	if not order_pending() or s.order.id != id or (stage >= 0 and s.order.stage != stage):
+		return "order_closed"
+	if not _awaiting_delivery(): return "order_final"
+	if action == "cancel_order": return ""
+	var next: Dictionary = N.ORDERS[id].stages[s.order.stage]
+	if next.sales == 0 and s.phase != "prep": return "order_prep"
+	if next.sales > 0 and s.phase != "open": return "order_shift"
+	if daily_sales() < next.sales: return "order_sales"
+	for item in next.items:
+		if available(item) < next.items[item]: return "order_missing"
 	return ""
 
 
@@ -219,7 +275,20 @@ func _look_reason(action: String, id: String) -> String:
 	return "in_use" if id == s.look else ""
 
 
-func reason(action: String, recipe: String = "loaf", offer_day := 0) -> String:
+func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -> String:
+	if action in ["accept_order", "deliver_order", "cancel_order"]:
+		return _order_reason(action, recipe, offer_day, stage)
+	if action == "memory":
+		if recipe != "" and recipe not in N.MEMORIES: return "invalid"
+		if s.phase != "prep": return "not_prep"
+		if recipe != "" and recipe not in s.memories: return "not_owned"
+		return "in_use" if recipe == s.memory else ""
+	if action == "book":
+		if recipe not in N.BOOK: return "invalid"
+		if not s.mastery_day: return "locked"
+		if s.phase != "prep": return "not_prep"
+		if recipe in s.book_stamps: return "book_done"
+		return "in_use" if recipe == s.book else ""
 	if action in ["buy_look", "use_look"]:
 		return _look_reason(action, recipe)
 	if not B.RECIPES.has(recipe):
@@ -254,7 +323,7 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0) -> String:
 			return "locked"
 		if action == "prepare" and not s.pastry_unlocked:
 			if not bulk_pending():
-				return "bulk_required" if s.phase == "prep" and s.bulk.get("status") == "offered" else "bulk_closed"
+				return "bulk_required" if s.phase == "prep" and s.bulk.get("status") == "offered" and s.order.is_empty() else "bulk_closed"
 			if s.shelf.pogaca >= s.bulk.qty:
 				return "bulk_ready"
 			if s.shelf.pogaca + pastry_in_production() >= s.bulk.qty:
@@ -283,6 +352,10 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0) -> String:
 		return ""
 	if action == "open" and s.phase == "prep" and s.menu.pogaca and bulk_pending():
 		return "bulk_conflict"
+	if action == "open" and s.phase == "prep" and order_pending():
+		var problem := N.requirements(s, s.order.id, demand())
+		if problem != "": return problem
+		if N.ORDERS[s.order.id].stages[s.order.stage].sales == 0: return "order_prep"
 	if not s.job.is_empty():
 		return "busy"
 	match action:
@@ -342,10 +415,31 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0) -> String:
 	return ""
 
 
-func act(action: String, recipe: String = "loaf", offer_day := 0) -> bool:
-	if reason(action, recipe, offer_day) != "":
+func act(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -> bool:
+	# Bind delivery clicks to the exact card shown. Two back-to-back stages
+	# may have identical contents and both sales thresholds may already hold.
+	if action == "deliver_order" and (stage < 0 or offer_day == 0):
+		return false
+	if reason(action, recipe, offer_day, stage) != "":
 		return false
 	match action:
+		"memory":
+			s.memory = recipe
+		"book":
+			s.book = recipe
+		"accept_order":
+			s.order = {"day":s.day, "id":recipe, "status":"accepted", "stage":0}
+		"cancel_order", "deliver_order":
+			if action == "cancel_order":
+				s.order.status = "cancelled"
+			else:
+				N.deliver(s)
+				if not _awaiting_delivery() and not N.ORDERS[recipe].final:
+					_complete_order()
+				else:
+					_notices.append("order_delivered")
+			if s.phase == "open" and normal_complete() and not _awaiting_delivery():
+				_close()
 		"buy_look", "use_look":
 			var id := recipe
 			if action == "buy_look":
@@ -367,6 +461,9 @@ func act(action: String, recipe: String = "loaf", offer_day := 0) -> bool:
 			s.phase = "prep"
 			s.left = B.SHIFT
 			s.daily = LEDGER.duplicate()
+			s.order = {}
+			s.restocked = false
+			s.closing_cash = 0
 			s.arrival = 0.0
 			s.arrived = 0
 			s.plan = []
@@ -478,6 +575,7 @@ func _finish_stage() -> void:
 			var result := Production.unload_oven(s)
 			_notices.append(result)
 			if result == "shelved":
+				if s.phase == "open" and not normal_complete(): s.restocked = true
 				s.tutorial = maxi(s.tutorial, 4)
 				if s.day == 1 and s.phase == "prep":
 					_open()
@@ -501,6 +599,20 @@ func _complete_sale(order: Dictionary) -> void:
 		_notices.append("unlocked")
 	if was_locked and cashier_unlocked():
 		_notices.append("cashier_unlocked")
+	if N.check_book(s): _notices.append("book_stamp")
+
+
+func _complete_order() -> void:
+	var id: String = s.order.id
+	s.order.status = "completed"
+	if id not in s.stamps:
+		s.stamps.append(id)
+		if N.ORDERS[id].final:
+			s.memories.append(id[0])
+			if s.memories.size() == 1: s.memory = id[0]
+			_notices.append("memory_earned")
+	if N.check_book(s, true): _notices.append("book_stamp")
+	_notices.append("order_completed")
 
 
 func _open() -> void:
@@ -528,9 +640,18 @@ func _close() -> void:
 		s.job = {}
 	s.queue.clear()
 	s.phase = "report"
+	if order_pending():
+		if not _awaiting_delivery() and normal_complete():
+			_complete_order()
+		else:
+			s.order.status = "expired"
 	s.daily.expenses = B.EXPENSE
 	s.daily.waived = maxi(0, B.EXPENSE - s.cash)
 	s.cash = maxi(0, s.cash - B.EXPENSE)
+	s.closing_cash = s.cash
+	if s.day >= 2 and daily_sales() > 0 and s.reward_offer.is_empty() and s.reward_paid_day < s.day:
+		s.reward_offer = {"day":s.day, "amount":mini(24, daily_sales()),
+			"id":"%d-%s" % [s.day, Crypto.new().generate_random_bytes(16).hex_encode()]}
 	mastery_just_earned = _record_mastery(s)
 	_notices.append("closed")
 
@@ -620,7 +741,7 @@ func step(dt: float) -> void:
 					s.service = {}
 					_complete_sale(order)
 					boundary = true
-			if s.left <= 0.0 or (normal_complete() and not bulk_pending()):
+			if s.left <= 0.0 or (normal_complete() and not bulk_pending() and not _awaiting_delivery()):
 				_close()
 			else:
 				if Customers.admit(s):
@@ -653,6 +774,15 @@ func restore(data: Variant, version := VERSION) -> bool:
 	if not data is Dictionary or version < 1 or version > VERSION:
 		return false
 	var copy: Dictionary = data.duplicate(true)
+	if version < 9:
+		# Keep the actual cafe record as today's external-work gate. Never
+		# reconstruct an ad offer or notebook progress from a historical day.
+		if not copy.get("daily") is Dictionary: return false
+		copy.daily.merge(NEW_DAILY, true)
+		copy.merge({"order":{}, "stamps":[], "memories":[], "memory":"",
+			"book":"", "book_stamps":[], "book_profiles":[], "restocked":false,
+			"store_rights":{}, "reward_offer":{}, "reward_paid_day":0,
+			"closing_cash":copy.get("cash") if copy.get("phase") == "report" else 0}, true)
 	if version < 8:
 		copy.mastery_day = 0
 		copy.mastery_seen = false
@@ -766,15 +896,37 @@ func _valid_bulk(d: Dictionary) -> bool:
 	return daily.bulk_qty == 0 and daily.bulk_cost == 0 and daily.bulk_revenue == 0
 
 
+func _valid_store(d: Dictionary) -> bool:
+	for environment in d.store_rights:
+		if environment not in STORE_ENVIRONMENTS or not N.unique_ids(d.store_rights[environment], STORE_PRODUCTS):
+			return false
+	if d.reward_paid_day > d.day or d.daily.ad_source > d.reward_paid_day or d.daily.ad_cash > 24:
+		return false
+	if (d.daily.ad_source == 0) != (d.daily.ad_cash == 0): return false
+	if d.phase != "report" and d.closing_cash != 0: return false
+	if d.reward_offer.is_empty(): return true
+	var reward: Dictionary = d.reward_offer
+	if not _counts(reward, ["day", "amount"]) or not reward.get("id") is String or reward.id.is_empty():
+		return false
+	if reward.day < 2 or reward.day > d.day or reward.day <= d.reward_paid_day or reward.amount < 1 or reward.amount > 24:
+		return false
+	if reward.day == d.day and (d.phase != "report" or reward.amount != mini(24, _normal_total(d.daily))):
+		return false
+	return true
+
+
 func _valid(d: Dictionary, legacy: bool) -> bool:
 	if not d.has_all(s.keys()) or not _counts(d, ["cash", "day", "arrived", "tutorial", "mastery_day"]):
 		return false
+	if not _counts(d, ["reward_paid_day", "closing_cash"]) or not d.book is String or not d.memory is String:
+		return false
 	for key in ["unlocked", "upgraded", "rescue", "skipped", "cashier", "cashier_seen",
 			"profile_seen", "bulk_seen", "oven_upgraded", "oven_seen", "pastry_unlocked", "pastry_seen",
-			"busy_unlocked", "busy_seen", "busy_day", "mastery_seen"]:
+			"busy_unlocked", "busy_seen", "busy_day", "mastery_seen", "restocked"]:
 		if not d[key] is bool:
 			return false
-	for key in ["stock", "shelf", "sold", "menu", "bench", "oven", "job", "daily", "service", "bulk"]:
+	for key in ["stock", "shelf", "sold", "menu", "bench", "oven", "job", "daily", "service", "bulk",
+			"store_rights", "reward_offer", "order"]:
 		if not d[key] is Dictionary:
 			return false
 	for key in B.RECIPES:
@@ -835,6 +987,10 @@ func _valid(d: Dictionary, legacy: bool) -> bool:
 		if not d.plan.is_empty() or d.arrived != 0:
 			return false
 	elif not Customers.valid_plan(d):
+		return false
+	if not d.order.is_empty() and not _counts(d.order, ["day", "stage"]):
+		return false
+	if not _valid_store(d) or not N.valid(d):
 		return false
 	if d.cashier and sales < B.CASHIER_UNLOCK:
 		return false

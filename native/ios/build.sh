@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Run only on macOS in a fresh temporary directory. Never edit the source game.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+native="$root/native/ios"
+temp="$RUNNER_TEMP/firin-ios"
+game="$temp/game"
+xcode="$temp/Xcode"
+packages="$temp/Packages"
+output="$temp/output"
+godot="$temp/Godot.app/Contents/MacOS/Godot"
+project=(-project "$xcode/Firin.xcodeproj" -scheme Firin -clonedSourcePackagesDirPath "$packages"
+         -derivedDataPath "$temp/Derived" -onlyUsePackageVersionsFromResolvedFile)
+fetch() {
+    curl -fsSL --retry 3 -o "$2" "$1"
+    printf '%s  %s\n' "$3" "$2" | shasum -a 256 -c -
+}
+run_godot() {
+    "$godot" --headless --path "$game" "$@" 2>&1 | tee "$temp/godot.log"
+    if grep -E '^(SCRIPT ERROR:|ERROR:)' "$temp/godot.log"; then exit 1; fi
+}
+if [[ "$1" == prepare ]]; then
+    [[ "$MODE" == unsigned || "$MODE" == archive || "$MODE" == testflight ]]
+    if [[ "$MODE" != unsigned ]]; then
+        [[ "$TEST_ADS_VERIFIED" == true && "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}$ ]] ||
+            { echo "Confirm test traffic and an unused build number first."; exit 1; }
+    fi
+    [[ "$(uname -m)" == arm64 ]]
+    xcodebuild -version
+    [[ "$(xcrun --sdk iphoneos --show-sdk-version)" == 26.* ]]
+    mkdir -p "$game" "$xcode" "$packages" "$output"
+    cd "$temp"
+    base="https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable"
+    fetch "$base/Godot_v4.7.2-stable_macos.universal.zip" engine.zip c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e
+    ditto -x -k engine.zip .
+    fetch "$base/Godot_v4.7.2-stable_export_templates.tpz" templates.tpz f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011
+    template="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+    mkdir -p "$template"
+    unzip -p templates.tpz templates/ios.zip > "$template/ios.zip"
+    echo "fd3280d10dc75356dded006f6f8813f40a5aebd32d128592b781256d8ffbdff4  $template/ios.zip" | shasum -a 256 -c -
+    fetch "https://codeload.github.com/godotengine/godot-cpp/tar.gz/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77" cpp.tgz d4c03daf46c8bef4544614182b0762c3e32789151c7f8f44e8eb2053d5cddeba
+    mkdir cpp
+    tar -xzf cpp.tgz --strip-components=1 -C cpp
+    cp -R "$root/assets" "$root/scripts" "$root/main.tscn" "$root/project.godot" "$root/export_presets.cfg" "$game/"
+    cp "$native/FirinStore.gdextension.in" "$game/FirinStore.gdextension"
+    cp "$native/FirinBridge.cpp" cpp/src/classes/firin.cpp
+    xcrun --sdk macosx clang++ -std=c++17 -dynamiclib -Icpp/gdextension "$native/FirinBridge.cpp" -o "$game/libFirinEditor.dylib"
+    echo '{"enabled_classes":["Engine","Object"]}' > cpp/bridge.json
+    python3 -m venv tools
+    tools/bin/pip --disable-pip-version-check install 'scons==4.9.1'
+    sdk="$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain"
+    scons=("$temp/tools/bin/scons" -C cpp -j4 platform=ios arch=arm64 target=template_release
+           build_profile="$temp/cpp/bridge.json" ios_min_version=15.0 IOS_TOOLCHAIN_PATH="$sdk")
+    "${scons[@]}" ios_simulator=no
+    mkdir device simulator
+    cp cpp/bin/libgodot-cpp.ios.template_release.arm64.a device/libFirinStore.a
+    libs=(-library "$temp/device/libFirinStore.a")
+    if [[ "$MODE" == unsigned && "$SIMULATOR" == true ]]; then
+        "${scons[@]}" ios_simulator=yes
+        cp cpp/bin/libgodot-cpp.ios.template_release.arm64.simulator.a simulator/libFirinStore.a
+        libs+=(-library "$temp/simulator/libFirinStore.a")
+    fi
+    xcodebuild -create-xcframework "${libs[@]}" -output "$game/FirinStore.xcframework"
+    run_godot --import
+    run_godot --export-release iOS "$xcode/Firin.ipa"
+    args=()
+    if [[ "$MODE" != unsigned ]]; then args=(--signed --verified-test-traffic); fi
+    python3 "$native/prepare.py" "$xcode" --number "${BUILD_NUMBER:-1}" "${args[@]}"
+    plutil -lint "$xcode/Firin/Firin-Info.plist" "$xcode/PrivacyInfo.xcprivacy"
+    xcodebuild "${project[@]}" -resolvePackageDependencies
+    python3 "$native/prepare.py" "$xcode" --privacy "$packages"
+
+elif [[ "$1" == archive ]]; then
+    cd "$temp"
+    args=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+    if [[ "$MODE" != unsigned ]]; then
+        source "$native/sign.sh"
+        args=("FIRIN_PROFILE=$profile_uuid")
+    fi
+    archive="$temp/Firin.xcarchive"
+    xcodebuild "${project[@]}" -configuration Release -destination 'generic/platform=iOS' \
+        -archivePath "$archive" "${args[@]}" archive
+    app="$archive/Products/Applications/Firin.app"
+    test -f "$app/Firin.pck"
+    test -f "$app/PrivacyInfo.xcprivacy"
+    test -f "$app/FirinGoogleMobileAdsPrivacy.bundle/PrivacyInfo.xcprivacy"
+    test -f "$app/FirinUserMessagingPlatformPrivacy.bundle/PrivacyInfo.xcprivacy"
+    test "$(xcrun lipo -archs "$app/Firin")" = "arm64"
+    test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.firinsimulator.bakery
+    test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 1.0.0
+    test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "${BUILD_NUMBER:-1}"
+    test -z "$(find "$app" \( -name '*.xcframework' -o -name '*.a' -o -name '*.p12' -o -name '*.p8' -o -name '*.json.bak' \) -print)"
+    if [[ "$MODE" == unsigned ]]; then
+        ditto -c -k --keepParent "$archive" "$output/Firin-unsigned-demo.xcarchive.zip"
+    else
+        codesign --verify --deep --strict "$app"
+        xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$temp/ExportOptions.plist" \
+            -exportPath "$temp/distribution"
+        cp "$temp/distribution/Firin.ipa" "$output/Firin.ipa"
+        ditto -c -k --keepParent "$archive" "$output/Firin-signed.xcarchive.zip"
+    fi
+
+elif [[ "$1" == simulate ]]; then
+    [[ "$MODE" == unsigned ]]
+    cd "$temp"
+    xcodebuild "${project[@]}" -configuration Release -destination 'generic/platform=iOS Simulator' \
+        -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+    app="$temp/Derived/Build/Products/Release-iphonesimulator/Firin.app"
+    test -f "$app/Firin"
+    if [[ -f "$root/tests/ios_capture.gd" ]]; then
+        # Only this throwaway simulator copy ever sees the QA script.
+        cp "$root/tests/ios_capture.gd" "$game/ios_capture.gd"
+        printf '\n[autoload]\nIOSCapture="*res://ios_capture.gd"\n' >> "$game/project.godot"
+        run_godot --import
+        run_godot --export-pack iOS "$temp/simulator/QA.pck"
+    fi
+    python3 "$native/simulator.py" "$app" "$output" "$temp/simulator/QA.pck"
+else
+    exit 2
+fi

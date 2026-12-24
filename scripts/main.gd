@@ -14,6 +14,8 @@ var sim = Sim.new()
 var store
 var w = Words.new()
 var pause = Pause.new()
+var commerce = preload("res://scripts/commerce.gd").new()
+var test_provider
 var sounds = Chimes.new()
 var bakery = Bakery.new()
 var people = People.new()
@@ -44,6 +46,7 @@ func _ready():
 	sim.changed.connect(save_game)
 	sim.event.connect(_notice)
 	loaded = true
+	commerce.start(self,test_provider)
 	sync(0)
 	if store.status != "":
 		hud.show_message(w.notice(store.status), true)
@@ -126,7 +129,8 @@ func _notice(code: String):
 			sounds.play("sale")
 			message = w.t("Satıldı", "Sold") + "   +" + str(hud.last_price)
 		"baked": sounds.play("baked")
-		"delivered": sounds.play("sale")
+		"delivered","order_delivered","order_completed": sounds.play("sale")
+		"memory_earned","book_stamp": sounds.play("unlock")
 		"paid","unlocked","upgraded","cashier_unlocked","oven_upgraded": sounds.play("unlock")
 		"bought","dough_ready","shelved": sounds.play("ok")
 	if not message.is_empty():
@@ -160,17 +164,21 @@ func _notification(what):
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED:
 			pause.background = true
+			commerce.lifecycle(true)
 			save_game()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
 			# Multiple independent render tests can run in desktop windows side by side.
 			if testing and realtime_test and not OS.has_feature("mobile"): return
 			pause.unfocused = true
+			commerce.lifecycle(true)
 			save_game()
 		NOTIFICATION_APPLICATION_RESUMED:
 			pause.background = false
+			if not pause.unfocused: commerce.lifecycle(false)
 			skip_step = true
 		NOTIFICATION_APPLICATION_FOCUS_IN:
 			pause.unfocused = false
+			if not pause.background: commerce.lifecycle(false)
 			skip_step = true
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_back_request()
@@ -180,3 +188,5 @@ func _notification(what):
 func _exit_tree():
 	if loaded and not testing:
 		save_game()
+	loaded = false
+	commerce.shutdown()
