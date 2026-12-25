@@ -93,7 +93,7 @@ elif [[ "$1" == archive ]]; then
     args=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
     if [[ "$MODE" != unsigned ]]; then
         source "$native/sign.sh"
-        args=(-quiet "FIRIN_PROFILE=$profile_uuid")
+        args=(-quiet "FIRIN_PROFILE=$profile_name")
     fi
     archive="$temp/Firin.xcarchive"
     xcodebuild "${project[@]}" -onlyUsePackageVersionsFromResolvedFile -configuration Release -destination 'generic/platform=iOS' \
@@ -137,7 +137,7 @@ with zipfile.ZipFile(sys.argv[2]) as ipa:
     info = plistlib.loads(ipa.read(app + "Info.plist"))
     profile = ipa.read(app + "embedded.mobileprovision")
     data = plistlib.loads(profile[profile.index(b"<?xml"):profile.index(b"</plist>") + 8])
-    if (data["UUID"].upper() != sys.argv[4] or data["TeamIdentifier"] != [TEAM] or
+    if (data["UUID"].lower() != sys.argv[4].lower() or data["TeamIdentifier"] != [TEAM] or
             data["Entitlements"]["application-identifier"] != TEAM + "." + BUNDLE):
         raise SystemExit("Unexpected exported provisioning profile")
     if (info["CFBundleIdentifier"], info["CFBundleShortVersionString"], info["CFBundleVersion"]) != (

@@ -21,17 +21,22 @@ if (team not in profile["TeamIdentifier"]
         or profile["Entitlements"].get("get-task-allow") or profile["ExpirationDate"] <= datetime.now(timezone.utc).replace(tzinfo=None)
         or profile.get("ProvisionedDevices") or profile.get("ProvisionsAllDevices")):
     raise SystemExit("An unexpired App Store profile for the bakery is required")
-identity = str(uuid.UUID(profile["UUID"])).upper()
+if str(uuid.UUID(profile["UUID"])) != profile["UUID"].lower() or not profile["Name"]:
+    raise SystemExit("Invalid profile identifier or name")
 Path("ExportOptions.plist").write_bytes(plistlib.dumps(dict(
     method="app-store-connect", destination="export", signingStyle="manual", teamID=team,
-    signingCertificate="Apple Distribution", provisioningProfiles={bundle:identity},
+    signingCertificate="Apple Distribution", provisioningProfiles={bundle:profile["Name"]},
     manageAppVersionAndBuildNumber=False, uploadSymbols=True)))
-print(identity)
+print(profile["UUID"])
 PY
 )"
-profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-mkdir -p "$profiles"
-cp "$temp/app.mobileprovision" "$profiles/$profile_uuid.mobileprovision"
+# Match the profile name exactly in Xcode. Keep the original UUID spelling
+# for installation and require that UUID in the exported IPA.
+profile_name="$(plutil -extract Name raw "$temp/profile.plist")"
+for profiles in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+    mkdir -p "$profiles"
+    cp "$temp/app.mobileprovision" "$profiles/$profile_uuid.mobileprovision"
+done
 security create-keychain -p "$keypass" "$keychain"
 security set-keychain-settings -lut 3600 "$keychain"
 security unlock-keychain -p "$keypass" "$keychain"
