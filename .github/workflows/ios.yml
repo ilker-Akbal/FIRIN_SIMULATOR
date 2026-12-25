@@ -142,9 +142,12 @@ jobs:
           source_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq 'select(.event=="workflow_dispatch" and .path==".github/workflows/ios.yml" and .head_branch=="release/1.0.0-rc2") | .head_sha')"
           [[ "$source_sha" =~ ^[a-f0-9]{40}$ ]]
           git merge-base --is-ancestor "$source_sha" HEAD
-          git diff --exit-code "$source_sha" HEAD -- assets scripts project.godot main.tscn export_presets.cfg tests/ios_capture.gd native/ios ':!native/ios/simulator.py'
+          git diff --exit-code "$source_sha" HEAD -- assets scripts project.godot main.tscn export_presets.cfg native/ios ':!native/ios/simulator.py' ':!native/ios/repack_qa.sh'
           echo "Simulator input from $source_sha"
           gh run download "$SOURCE_RUN" -n "simulator-input-$SOURCE_RUN-1" -D "$RUNNER_TEMP/sim"
+          if ! git diff --quiet "$source_sha" HEAD -- tests/ios_capture.gd; then
+            bash native/ios/repack_qa.sh
+          fi
       - name: Clean launch and QA on ${{ matrix.device }}
         run: |
           set -euo pipefail

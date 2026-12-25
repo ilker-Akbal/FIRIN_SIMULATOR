@@ -68,7 +68,9 @@ func capture(name: String, modal: String):
 	note(name+" begin process_frame")
 	await settle()
 	note(name+" end process_frame, begin frame_post_draw")
+	RenderingServer.render_loop_enabled = true
 	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = false
 	note(name+" end frame_post_draw")
 	var slot: float = game.commerce.reserve()
 	var safe: Rect2 = h.area
@@ -95,6 +97,10 @@ func run():
 	if not is_instance_valid(game): return
 	log_file = FileAccess.open("user://ios-checks.txt",FileAccess.WRITE)
 	note("Startup loaded=%s singleton=%s renderer=%s" % [game.loaded,Engine.has_singleton("FirinStore"),RenderingServer.get_current_rendering_method()])
+	# Hosted Simulator GLES interprets shaders on CPU. Keep UIKit and game
+	# frames running, but draw only the settled frame for each capture.
+	RenderingServer.render_loop_enabled = false
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	# Startup has already selected the real platform bridge. Redirect all QA saves.
 	game.testing = true
 	game.sounds.enabled = false
@@ -127,6 +133,7 @@ func run():
 		game.commerce.bridge.disconnect("event",native_event)
 	game.commerce.shutdown()
 	await simulated_checks()
+	RenderingServer.render_loop_enabled = true
 	note("Failures %d" % errors)
 	log_file.close()
 	marker("done" if errors == 0 else "failed","PASS" if errors == 0 else "FAIL")
@@ -163,6 +170,8 @@ func native_screens():
 	var size := get_viewport().get_visible_rect().size
 	check(size.x > size.y,"landscape %s safe %s" % [size,h.area])
 	for lang in ["tr","en"]:
+		# Render at the logical viewport size for CPU-only captures. Keep
+		# iPhone English product screenshots at the original pixel size.
 		game.w.lang = lang
 		game.sync(0)
 		await capture(lang+"-bakery","")
@@ -171,6 +180,8 @@ func native_screens():
 		h.show_card("production_plan")
 		await capture(lang+"-plan","production_plan")
 		h.hide_card()
+		if lang == "en" and size.aspect() > 1.7:
+			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		h.show_card("pause")
 		h.visit("market")
 		var c = game.commerce
@@ -190,6 +201,7 @@ func native_screens():
 		var tile: Control = h.body.get_child(1 if c.bridge != null else 2)
 		h.body.get_parent().scroll_vertical = int(tile.position.y)
 		await capture(lang+"-banners","market")
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		h.visit("district","S")
 		await capture(lang+"-school","district")
 		h.visit("task","S1")

@@ -202,6 +202,8 @@ def check_qa(device):
             if report != previous:
                 previous = report
                 progress = time.monotonic()
+                if report.strip():
+                    note("QA stage " + report.splitlines()[-1])
             if next(data.rglob("ios-failed.txt"), None) or next(data.rglob("ios-done.txt"), None):
                 break
             if not sampled and time.monotonic() - progress > 55:
@@ -220,7 +222,7 @@ def check_qa(device):
             if not backgrounded and next(data.rglob("ios-background-ready.txt"), None):
                 sim("launch", device, "com.apple.Preferences")
                 time.sleep(5)
-                if process != sim("launch", device, BUNDLE):
+                if process != sim("launch", "--arch=x86_64", device, BUNDLE):
                     raise RuntimeError("App restarted instead of resuming")
                 backgrounded = True
             time.sleep(0.5)
