@@ -131,6 +131,12 @@ def privacy_bundles(root, source_packages):
     # Preserve each vendor declaration verbatim even on Xcode versions that
     # omit resources when linking static SwiftPM binary targets.
     project = root / "Firin.xcodeproj/project.pbxproj"
+    lock = project.parent / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    pins = {pin["identity"]: pin["state"] for pin in json.loads(lock.read_bytes())["pins"]}
+    expected = {"swift-package-manager-" + key: {"version": version, "revision": revision}
+                for key, _, version, revision in PACKAGES}
+    if pins != expected:
+        raise RuntimeError("Unexpected Swift package resolution")
     text = project.read_text(encoding="utf8")
     for index, name in enumerate(("GoogleMobileAds", "UserMessagingPlatform")):
         items = list((source_packages / "artifacts").glob(

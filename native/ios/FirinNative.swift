@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import StoreKit
 import UIKit
 import GoogleMobileAds
@@ -42,11 +43,13 @@ final class FirinNative: NSObject {
     private var environment: String?
     private var unfinished = [String: Transaction]()
     private var updates: Task<Void, Never>?
+    private let connectivity = NWPathMonitor()
     private var revision = 0
     private var overlay: String?
     private var placement = false
     private var noBanners = false
     private var consentChecked = false
+    private var checkingConsent = false
     private var adSDKStarted = false
     private var adSDKReady = false
     private var slot: CGRect?
@@ -66,6 +69,7 @@ final class FirinNative: NSObject {
 
     func stop() {
         updates?.cancel()
+        connectivity.cancel()
         NotificationCenter.default.removeObserver(self)
         placement = false
         hideBanner()
@@ -92,6 +96,7 @@ final class FirinNative: NSObject {
         switch action {
         case "start":
             guard updates == nil, Bundle.main.bundleIdentifier == bundleID else { return }
+            connectivity.start(queue: .main)
             updates = Task { [weak self] in
                 for await result in Transaction.updates {
                     guard let self, !Task.isCancelled else { return }
@@ -100,7 +105,7 @@ final class FirinNative: NSObject {
             }
             Task { await reconcile() }
         case "resume":
-            Task { await reconcile() }
+            if overlay != "restore" { Task { await reconcile() } }
             layoutBanner()
         case "products":
             Task { await prices() }
@@ -123,7 +128,8 @@ final class FirinNative: NSObject {
             placement = data["active"] as? Bool == true
             if !placement { slot = nil; hideBanner() }
         case "consent", "privacy":
-            guard placement, begin(action) else { status(action, "unavailable"); return }
+            guard placement, !checkingConsent else { status(action, "unavailable"); return }
+            checkingConsent = true
             Task { await consent(action) }
         case "banner":
             slot = nil
@@ -236,6 +242,7 @@ extension FirinNative {
         if transaction.revocationDate != nil {
             unfinished.removeValue(forKey: String(transaction.id))
             Task { await reconcile(revoked: key) }
+            if overlay == "buy" { status("buy", "unavailable") }
             return false
         }
         deliver(transaction, as: key)
@@ -243,11 +250,13 @@ extension FirinNative {
     }
 
     @discardableResult
-    private func reconcile(revoked: String? = nil) async -> Bool {
+    private func reconcile(revoked: String? = nil, synced: Bool = false) async -> Bool {
         revision += 1
         let currentRevision = revision
         let verifiedApp = await resolveEnvironment()
-        var complete = verifiedApp || revoked != nil
+        // An offline/partial result may grant verified purchases but cannot
+        // silently erase the last saved entitlement through absence alone.
+        var complete = (verifiedApp && (synced || connectivity.currentPath.status == .satisfied)) || revoked != nil
         var grants = Set<String>()
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, let product = key(transaction) else {
@@ -308,7 +317,7 @@ extension FirinNative {
         defer { end("restore") }
         do {
             try await AppStore.sync()
-            let reconciled = await reconcile()
+            let reconciled = await reconcile(synced: true)
             status("restore", reconciled ? "success" : "error")
         } catch StoreKitError.userCancelled { status("restore", "cancelled") }
         catch StoreKitError.networkError { status("restore", "offline") }

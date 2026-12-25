@@ -10,7 +10,7 @@ packages="$temp/Packages"
 output="$temp/output"
 godot="$temp/Godot.app/Contents/MacOS/Godot"
 project=(-project "$xcode/Firin.xcodeproj" -scheme Firin -clonedSourcePackagesDirPath "$packages"
-         -derivedDataPath "$temp/Derived" -onlyUsePackageVersionsFromResolvedFile)
+         -derivedDataPath "$temp/Derived")
 fetch() {
     curl -fsSL --retry 3 -o "$2" "$1"
     printf '%s  %s\n' "$3" "$2" | shasum -a 256 -c -
@@ -45,7 +45,7 @@ if [[ "$1" == prepare ]]; then
     cp "$native/FirinStore.gdextension.in" "$game/FirinStore.gdextension"
     cp "$native/FirinBridge.cpp" cpp/src/classes/firin.cpp
     xcrun --sdk macosx clang++ -std=c++17 -dynamiclib -Icpp/gdextension "$native/FirinBridge.cpp" -o "$game/libFirinEditor.dylib"
-    echo '{"enabled_classes":["Engine","Object"]}' > cpp/bridge.json
+    echo '{"enabled_classes":["Engine","Object","OS"]}' > cpp/bridge.json
     python3 -m venv tools
     tools/bin/pip --disable-pip-version-check install 'scons==4.9.1'
     sdk="$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain"
@@ -63,10 +63,18 @@ if [[ "$1" == prepare ]]; then
     xcodebuild -create-xcframework "${libs[@]}" -output "$game/FirinStore.xcframework"
     run_godot --import
     run_godot --export-release iOS "$xcode/Firin.ipa"
-    args=()
-    if [[ "$MODE" != unsigned ]]; then args=(--signed --verified-test-traffic); fi
-    python3 "$native/prepare.py" "$xcode" --number "${BUILD_NUMBER:-1}" "${args[@]}"
+    args=(--number "${BUILD_NUMBER:-1}")
+    if [[ "$MODE" != unsigned ]]; then args+=(--signed --verified-test-traffic); fi
+    python3 "$native/prepare.py" "$xcode" "${args[@]}"
     plutil -lint "$xcode/Firin/Firin-Info.plist" "$xcode/PrivacyInfo.xcprivacy"
+    fetch "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/LICENSE.txt" godot-license.txt b0435e3b3e4e55238f05f4b306f30524a1b2e20147810d436eaa554fa6855c80
+    fetch "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/COPYRIGHT.txt" godot-third-party.txt cb1980c88089573bcacd7221d777c689bb8bbd778799f24c27fca0fe5f774d6d
+    fetch "https://raw.githubusercontent.com/googleads/swift-package-manager-google-mobile-ads/13.13.0/LICENSE" spm-license.txt fd112c80352fc42a60f051012c6b9adef055123e395dece30fa8f44880f39e96
+    {
+        cat godot-license.txt godot-third-party.txt cpp/LICENSE.md
+        printf '\nGoogle Mobile Ads and User Messaging Platform package wrappers, Copyright 2021 Google LLC\n'
+        cat spm-license.txt
+    } > "$xcode/Firin/dylibs/ThirdPartyLicenses.txt"
     xcodebuild "${project[@]}" -resolvePackageDependencies
     python3 "$native/prepare.py" "$xcode" --privacy "$packages"
 
@@ -78,7 +86,7 @@ elif [[ "$1" == archive ]]; then
         args=("FIRIN_PROFILE=$profile_uuid")
     fi
     archive="$temp/Firin.xcarchive"
-    xcodebuild "${project[@]}" -configuration Release -destination 'generic/platform=iOS' \
+    xcodebuild "${project[@]}" -onlyUsePackageVersionsFromResolvedFile -configuration Release -destination 'generic/platform=iOS' \
         -archivePath "$archive" "${args[@]}" archive
     app="$archive/Products/Applications/Firin.app"
     test -f "$app/Firin.pck"
@@ -103,7 +111,7 @@ elif [[ "$1" == archive ]]; then
 elif [[ "$1" == simulate ]]; then
     [[ "$MODE" == unsigned ]]
     cd "$temp"
-    xcodebuild "${project[@]}" -configuration Release -destination 'generic/platform=iOS Simulator' \
+    xcodebuild "${project[@]}" -onlyUsePackageVersionsFromResolvedFile -configuration Release -destination 'generic/platform=iOS Simulator' \
         -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
     app="$temp/Derived/Build/Products/Release-iphonesimulator/Firin.app"
     test -f "$app/Firin"

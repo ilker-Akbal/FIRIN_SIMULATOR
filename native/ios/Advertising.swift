@@ -19,18 +19,27 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
     }
 
     private func consent(_ action: String) async {
-        defer { end(action) }
+        defer { checkingConsent = false }
         consentChecked = false
+        hideBanner()
         do {
-            if action == "privacy" {
-                guard placement, let root = presenter else { status(action, "unavailable"); return }
-                try await ConsentForm.presentPrivacyOptionsForm(from: root)
-            } else {
+            if action == "consent" {
+                // The player can leave while the network request is pending.
                 try await ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters())
-                guard placement, let root = presenter else { status(action, "unavailable"); return }
-                try await ConsentForm.loadAndPresentIfRequired(from: root)
             }
-            guard Self.current === self else { return }
+            guard placement, let root = presenter, begin(action) else {
+                status(action, "unavailable")
+                return
+            }
+            do {
+                defer { end(action) }
+                if action == "privacy" {
+                    try await ConsentForm.presentPrivacyOptionsForm(from: root)
+                } else {
+                    try await ConsentForm.loadAndPresentIfRequired(from: root)
+                }
+            }
+            guard Self.current === self, placement else { status(action, "unavailable"); return }
             consentChecked = true
             if placement && ConsentInformation.shared.canRequestAds && !adSDKStarted {
                 adSDKStarted = true
@@ -44,9 +53,10 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
             }
         } catch { status(action, "error") }
         send("ads", [
-            "allowed": canRequest,
+            "allowed": adSDKReady && consentChecked && ConsentInformation.shared.canRequestAds,
             "privacy": ConsentInformation.shared.privacyOptionsRequirementStatus == .required
         ])
+        if action == "privacy" && consentChecked { status(action, "success") }
     }
 
     private func request() -> Request {
@@ -81,7 +91,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
             // A compact landscape slot must never clip a larger creative.
             size = currentOrientationAnchoredAdaptiveBanner(width: width)
         }
-        guard size.size.height > 0, size.size.height <= area.height, size.size.width <= width else {
+        guard size.size.height > 0, size.size.height <= area.height, size.size.width > 0, size.size.width <= width else {
             hideBanner()
             return
         }

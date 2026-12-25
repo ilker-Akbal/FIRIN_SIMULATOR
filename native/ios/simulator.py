@@ -52,6 +52,7 @@ def run(size, name, runtime):
         sim("shutdown", device)
 
 
+subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 if QA.is_file():
     QA_APP = QA.parent / "Firin.app"
     shutil.copytree(APP, QA_APP)
