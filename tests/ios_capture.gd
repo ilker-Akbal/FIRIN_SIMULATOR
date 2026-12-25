@@ -230,7 +230,10 @@ func native_screens():
 		h.show_card("pause")
 		h.visit("market")
 		var c = game.commerce
-		var deadline := Time.get_ticks_msec()+35000
+		# StoreKit can return both products after the UMP overlay closes.
+		# Keep the timeout below the runner's no-progress watchdog.
+		var deadline := Time.get_ticks_msec()+145000
+		note(lang+" waiting for native products and consent")
 		while c.bridge != null and (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		note("Store %s environment=%s prices=%s product_status=%s querying=%s" % [lang,c.environment,c.prices.keys(),c.product_status,c.querying])

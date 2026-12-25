@@ -171,7 +171,15 @@ def clean_launch(device):
                     "loaded scene visible with active key window")
         started = time.monotonic()
         sampled = False
-        while not stages.exists() or expected not in stages.read_text():
+        previous = ""
+        while True:
+            latest = stages.read_text() if stages.exists() else ""
+            if expected in latest:
+                break
+            if latest != previous:
+                previous = latest
+                started = time.monotonic()
+                note("Startup stage " + latest.splitlines()[-1])
             if not sampled and time.monotonic() - started > 30:
                 diagnostics.submit(best_effort, diagnose, process, "cold")
                 sampled = True
@@ -323,12 +331,12 @@ lights_and_shadows/directional_shadow/size.mobile=128
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=0
 """)
 note("Simulator-only software GLES override, quarter-scale 3D")
-if SIZE == "ipad":
-    # Match the QA viewport during cold start on the 5.7 MP display.
+if SIZE != "probe":
+    # Match the QA viewport during cold start on high-density displays.
     # The screen transform still maps the logical UI to UIKit points.
     with (APP / "override.cfg").open("a") as config:
         config.write('\n[display]\nwindow/stretch/mode="viewport"\n')
-    note("iPad Simulator draws the game at its logical viewport size")
+    note("Simulator draws the game at its logical viewport size")
 subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 QA_APP = QA.parent / "Firin.app"
 shutil.copytree(APP, QA_APP)
