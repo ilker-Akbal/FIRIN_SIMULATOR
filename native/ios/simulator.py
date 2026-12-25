@@ -1,6 +1,7 @@
 """One fresh, signed-out simulator per job. No QA code in the clean PCK."""
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -16,7 +17,7 @@ QA = Path(sys.argv[3])
 SIZE = sys.argv[4]
 BUNDLE = "com.firinsimulator.bakery"
 TRACE = OUT / f"{SIZE}-simulator.txt"
-MODELS = {"iphone": "iPhone SE (3rd generation)", "ipad": "iPad (10th generation)", "probe": "iPhone 17 Pro Max"}
+MODELS = {"iphone": "iPhone 17 Pro Max", "ipad": "iPad Pro 13-inch (M5)", "probe": "iPhone 17 Pro Max"}
 diagnostics = ThreadPoolExecutor(max_workers=2)
 
 
@@ -127,7 +128,7 @@ def diagnose(process, label):
 
 def launch(device, label):
     log = QA.parent / label
-    process = sim("launch", f"--stdout={log}.out", f"--stderr={log}.err",
+    process = sim("launch", "--arch=x86_64", f"--stdout={log}.out", f"--stderr={log}.err",
                   device, BUNDLE, probe=SIZE == "probe")
     data = Path(sim("get_app_container", device, BUNDLE, "data"))
     if not data.is_dir() or not process.startswith(BUNDLE + ":"):
@@ -264,8 +265,12 @@ shutil.copytree(APP, QA_APP)
 shutil.copyfile(QA, QA_APP / "Firin.pck")
 subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
 runtimes = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
-runtime = next(item["identifier"] for item in runtimes
-               if item["isAvailable"] and item["name"].startswith("iOS 26."))
+note("Simulator host " + platform.machine())
+if platform.machine() == "arm64":
+    subprocess.run(["arch", "-x86_64", "/usr/bin/true"], check=True)
+runtime = next(item["identifier"] for item in reversed(runtimes)
+               if item["isAvailable"] and item["name"].startswith("iOS 26.")
+               and "x86_64" in item.get("supportedArchitectures", ["x86_64"]))
 types = json.loads(sim("list", "devicetypes", "--json"))["devicetypes"]
 model = next(item["identifier"] for item in types if item["name"] == MODELS[SIZE])
 try:
