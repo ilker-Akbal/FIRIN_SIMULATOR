@@ -116,7 +116,8 @@ jobs:
       fail-fast: false
       matrix:
         device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","probe"]' || inputs.target == 'devices' && '["iphone","ipad"]' || format('["{0}"]', inputs.target)) }}
-    runs-on: macos-15-intel
+    # Isolate the system sign-in dialog from Intel host screenshot stalls.
+    runs-on: ${{ matrix.device == 'restore' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 48
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer

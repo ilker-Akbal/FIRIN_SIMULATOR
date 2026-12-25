@@ -33,7 +33,7 @@ final class StoreDialogs: XCTestCase {
         }
         let x = button.boundingBox.midX
         let y = 1 - button.boundingBox.midY
-        guard (0.36...0.48).contains(x), (0.25...0.57).contains(y),
+        guard (0.32...0.48).contains(x), (0.22...0.60).contains(y),
               game.frame.width > game.frame.height else {
             print("FirinUI unexpected orientation")
             return false

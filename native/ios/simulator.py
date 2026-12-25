@@ -20,7 +20,7 @@ TRACE = OUT / f"{SIZE}-simulator.txt"
 MODELS = {"iphone": "iPhone 17 Pro Max", "ipad": "iPad Pro 13-inch (M5)", "probe": "iPhone 17 Pro Max"}
 diagnostics = ThreadPoolExecutor(max_workers=2)
 MODELS["cancel"] = MODELS["iphone"]
-MODELS["restore"] = MODELS["iphone"]
+MODELS["restore"] = "iPhone SE (3rd generation)"
 
 
 def note(message):
@@ -267,7 +267,7 @@ def check_dialogs(device):
                     previous = report
                     note(report.splitlines()[-1])
                     if "User action " in report and report.endswith("Native overlay=true\n"):
-                        sheet_time = progress + 12
+                        sheet_time = progress + 18
                     else:
                         sheet_time = None
                 # XCUIScreen blocks during GPU initialization. Use simctl
