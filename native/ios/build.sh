@@ -84,7 +84,7 @@ if [[ "$1" == prepare ]]; then
         cat godot-license.txt godot-third-party.txt cpp/LICENSE.md
         printf '\nGoogle Mobile Ads and User Messaging Platform package wrappers, Copyright 2021 Google LLC\n'
         cat spm-license.txt
-    } > "$xcode/Firin/dylibs/ThirdPartyLicenses.txt"
+    } > "$xcode/ThirdPartyLicenses.txt"
     xcodebuild "${project[@]}" -resolvePackageDependencies
     python3 "$native/prepare.py" "$xcode" --privacy "$packages"
 
@@ -93,13 +93,14 @@ elif [[ "$1" == archive ]]; then
     args=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
     if [[ "$MODE" != unsigned ]]; then
         source "$native/sign.sh"
-        args=("FIRIN_PROFILE=$profile_uuid")
+        args=(-quiet "FIRIN_PROFILE=$profile_uuid")
     fi
     archive="$temp/Firin.xcarchive"
     xcodebuild "${project[@]}" -onlyUsePackageVersionsFromResolvedFile -configuration Release -destination 'generic/platform=iOS' \
         -archivePath "$archive" "${args[@]}" archive
     app="$archive/Products/Applications/Firin.app"
     test -f "$app/Firin.pck"
+    cmp "$xcode/ThirdPartyLicenses.txt" "$app/ThirdPartyLicenses.txt"
     test -f "$app/PrivacyInfo.xcprivacy"
     test -f "$app/FirinGoogleMobileAdsPrivacy.bundle/PrivacyInfo.xcprivacy"
     test -f "$app/FirinUserMessagingPlatformPrivacy.bundle/PrivacyInfo.xcprivacy"
@@ -122,9 +123,38 @@ PY
         ditto -c -k --keepParent "$archive" "$output/Firin-unsigned-demo.xcarchive.zip"
     else
         codesign --verify --deep --strict "$app"
-        xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$temp/ExportOptions.plist" \
+        xcodebuild -quiet -exportArchive -archivePath "$archive" -exportOptionsPlist "$temp/ExportOptions.plist" \
             -exportPath "$temp/distribution"
         cp "$temp/distribution/Firin.ipa" "$output/Firin.ipa"
+        python3 - "$native" "$output/Firin.ipa" "$BUILD_NUMBER" "$profile_uuid" <<'PY'
+import plistlib
+import sys
+import zipfile
+sys.path.insert(0, sys.argv[1])
+from prepare import BUNDLE, TEAM, ids
+with zipfile.ZipFile(sys.argv[2]) as ipa:
+    app = "Payload/Firin.app/"
+    info = plistlib.loads(ipa.read(app + "Info.plist"))
+    profile = ipa.read(app + "embedded.mobileprovision")
+    data = plistlib.loads(profile[profile.index(b"<?xml"):profile.index(b"</plist>") + 8])
+    if (data["UUID"].upper() != sys.argv[4] or data["TeamIdentifier"] != [TEAM] or
+            data["Entitlements"]["application-identifier"] != TEAM + "." + BUNDLE):
+        raise SystemExit("Unexpected exported provisioning profile")
+    if (info["CFBundleIdentifier"], info["CFBundleShortVersionString"], info["CFBundleVersion"]) != (
+            BUNDLE, "1.0.0", sys.argv[3]):
+        raise SystemExit("Unexpected IPA identity or version")
+    if (info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"]) != ids(True):
+        raise SystemExit("Unexpected IPA ad units")
+    if any(p.lower().endswith((".p12", ".p8", ".pem", ".key", ".bak", "bakery.json", "qa.pck"))
+           for p in ipa.namelist()) or b"ios_capture" in ipa.read(app + "Firin.pck"):
+        raise SystemExit("Private or test files detected")
+    for name in ("PrivacyInfo.xcprivacy", "FirinGoogleMobileAdsPrivacy.bundle/PrivacyInfo.xcprivacy",
+                 "FirinUserMessagingPlatformPrivacy.bundle/PrivacyInfo.xcprivacy"):
+        if not plistlib.loads(ipa.read(app + name)).get("NSPrivacyAccessedAPITypes"):
+            raise SystemExit("Missing IPA privacy declarations")
+    print("Verified signed IPA", TEAM, BUNDLE, "1.0.0", sys.argv[3],
+          "App Store profile, candidate ad IDs, privacy manifests and QA exclusion")
+PY
         shasum -a 256 "$output/Firin.ipa"
     fi
 

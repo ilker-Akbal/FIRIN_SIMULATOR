@@ -138,7 +138,13 @@ def privacy_bundles(root, source_packages):
     if pins != expected:
         raise RuntimeError("Unexpected Swift package resolution")
     text = project.read_text(encoding="utf8")
-    for index, name in enumerate(("GoogleMobileAds", "UserMessagingPlatform")):
+    # Godot leaves the dylibs folder out of the resources phase when
+    # linking static extensions. Add only the generated license notice.
+    notice = root / "ThirdPartyLicenses.txt"
+    if not notice.stat().st_size:
+        raise RuntimeError("Empty dependency notices")
+    resources = [(notice, "text")]
+    for name in ("GoogleMobileAds", "UserMessagingPlatform"):
         items = list((source_packages / "artifacts").glob(
             f"**/{name}.xcframework/ios-arm64/{name}.framework/PrivacyInfo.xcprivacy"))
         if len(items) != 1:
@@ -151,9 +157,11 @@ def privacy_bundles(root, source_packages):
         (path / "PrivacyInfo.xcprivacy").write_bytes(source)
         (path / "Info.plist").write_bytes(plistlib.dumps(dict(
             CFBundleIdentifier=BUNDLE + "." + name + "Privacy", CFBundlePackageType="BNDL", CFBundleVersion="1")))
+        resources.append((path, "wrapper.cfbundle"))
+    for index, (path, filetype) in enumerate(resources):
         ref, build = (f"F122{index:019X}{n}" for n in range(2))
         text = text.replace("objects = {", "objects = {\n" +
-            f'{ref} = {{ isa = PBXFileReference; lastKnownFileType = "wrapper.cfbundle"; path = "{path.name}"; sourceTree = SOURCE_ROOT; }};\n'
+            f'{ref} = {{ isa = PBXFileReference; lastKnownFileType = "{filetype}"; path = "{path.name}"; sourceTree = SOURCE_ROOT; }};\n'
             f'{build} = {{ isa = PBXBuildFile; fileRef = {ref}; }};\n')
         text, count = re.subn(r"(isa = PBXResourcesBuildPhase;[^}]*?files = \()", r"\1" + build + ",", text)
         if count != 1:
