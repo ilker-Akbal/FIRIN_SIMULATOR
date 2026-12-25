@@ -18,7 +18,7 @@ on:
       target:
         description: Simulator check to run
         type: choice
-        options: [all, iphone, ipad, probe]
+        options: [all, devices, iphone, ipad, probe]
         default: all
       build_number:
         description: Unused Apple build number, required for signed builds
@@ -115,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","probe"]' || format('["{0}"]', inputs.target)) }}
+        device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","probe"]' || inputs.target == 'devices' && '["iphone","ipad"]' || format('["{0}"]', inputs.target)) }}
     runs-on: macos-15-intel
     timeout-minutes: 48
     env:

@@ -97,6 +97,30 @@ def screenshot(device, name):
     sim("io", device, "screenshot", OUT / f"{SIZE}-{name}.png", timeout=130)
 
 
+def diagnose(process, label):
+    # Only sample this simulator's Firin process. Keep function names,
+    # never raw reports, launch arguments, file paths or system logs.
+    pid = str(int(process.rsplit(":", 1)[1]))
+    ps = subprocess.run(["ps", "-p", pid, "-o", "state=,etime=,%cpu=,rss=,comm="],
+                        text=True, capture_output=True)
+    fields = ps.stdout.strip().split(maxsplit=4)
+    if len(fields) < 5 or Path(fields[-1]).name != "Firin":
+        note("Firin process no longer running")
+        for path in (Path.home() / "Library/Logs/DiagnosticReports").glob("Firin-*.ips"):
+            content = path.read_text(errors="replace")
+            for symbol in re.findall(r'EXC_[A-Z_]+|SIG[A-Z]{3,8}|0x8badf00d|FRONTBOARD|SPRINGBOARD|watchdog', content)[:8]:
+                note("crash category " + symbol)
+        return
+    note(f"{label} state/elapsed/cpu/rss " + " ".join(fields[:4]))
+    sample = QA.parent / "sample.txt"
+    subprocess.run(["sample", pid, "1", "10", "-file", sample], capture_output=True, timeout=25)
+    if sample.exists():
+        stack = sample.read_text(errors="replace").partition("Call graph:")[2].split("Total number in stack")[0]
+        frames = [line.split("  (in ")[0][:180] for line in stack.splitlines()
+                  if "  (in " in line and "/" not in line and "@" not in line]
+        (OUT / f"{SIZE}-{label}-frames.txt").write_text("\n".join(frames[:180]))
+
+
 def launch(device, label):
     log = QA.parent / label
     process = sim("launch", f"--stdout={log}.out", f"--stderr={log}.err",
@@ -135,19 +159,27 @@ def collect(data, label):
 def clean_launch(device):
     data = None
     try:
-        _, data = launch(device, "game")
+        process, data = launch(device, "game")
         stages = data / "tmp/FirinStages.log"
         expected = ("probe: AppTransaction.shared begin" if SIZE == "probe" else
                     "loaded scene visible with active key window")
-        deadline = time.monotonic() + 180
+        started = time.monotonic()
+        sampled = False
         while not stages.exists() or expected not in stages.read_text():
-            if time.monotonic() > deadline:
-                raise RuntimeError("missing startup stage " + expected)
+            if not sampled and time.monotonic() - started > 55:
+                best_effort(diagnose, process, "cold")
+                sampled = True
+            if time.monotonic() - started > 180:
+                best_effort(diagnose, process, "startup")
+                screenshot(device, "startup-stall")
+                note("missing startup stage " + expected)
+                return False
             time.sleep(1)
         note(expected)
         # Retain the actual OS screen for inspection, including system UI.
         time.sleep(20)
         screenshot(device, "launch")
+        return True
     finally:
         collect(data, "game")
 
@@ -168,6 +200,7 @@ def check_qa(device):
             if next(data.rglob("ios-failed.txt"), None) or next(data.rglob("ios-done.txt"), None):
                 break
             if time.monotonic() - progress > 180:
+                best_effort(diagnose, process, "audit-stall")
                 last = previous.splitlines()[-1] if previous else "no initial QA stage"
                 raise RuntimeError("No QA progress for 180s, last stage: " + last)
             for marker in data.rglob("ios-native-*.txt"):
@@ -201,12 +234,14 @@ def run(name, runtime, attempt):
         sim("boot", device)
         sim("bootstatus", device, "-b", timeout=600)
         install(device, APP)
-        clean_launch(device)
+        clean = clean_launch(device)
         if SIZE != "probe":
-            sim("terminate", device, BUNDLE)
+            best_effort(sim, "terminate", device, BUNDLE)
             sim("uninstall", device, BUNDLE)
             install(device, QA_APP)
             check_qa(device)
+        if not clean:
+            raise RuntimeError("Clean launch did not reach visible game")
     except Exception as exc:
         note(f"{type(exc).__name__}: {exc}")
         best_effort(state, device)
