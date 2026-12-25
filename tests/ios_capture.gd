@@ -84,7 +84,7 @@ func capture(name: String, modal: String):
 	if shot.save_png("user://ios-"+name+".png") != OK: check(false,"Screenshot "+name)
 	note(name+" saved")
 
-	if OS.has_feature("ios") and modal == "market":
+	if OS.has_feature("ios") and modal == "market" and not cancellation_run():
 		var key := "native-"+name
 		marker(key,"ready")
 		var deadline := Time.get_ticks_msec()+165000
@@ -114,6 +114,10 @@ func run():
 	else:
 		note("Desktop script check only, no iOS bridge")
 	check(game.loaded and sim.s.day == 1 and not game.pause.native,"free first day without authentication")
+	if cancellation_run():
+		await native_cancellations()
+		finish()
+		return
 	await capture("first-day","")
 	act("prepare","loaf")
 	check(sim.s.job.is_empty() and sim.s.bench.get("left",-1) == 0,"free preparation completes")
@@ -133,10 +137,51 @@ func run():
 		game.commerce.bridge.disconnect("event",native_event)
 	game.commerce.shutdown()
 	await simulated_checks()
+	finish()
+
+func finish():
 	RenderingServer.render_loop_enabled = true
 	note("Failures %d" % errors)
 	log_file.close()
 	marker("done" if errors == 0 else "failed","PASS" if errors == 0 else "FAIL")
+
+func cancellation_run() -> bool:
+	return OS.has_feature("ios") and OS.has_feature("simulator") and ProjectSettings.get_setting("firin_qa/cancel",false)
+
+func native_cancellations():
+	# Only in a new signed-out Simulator with the external Cancel-only UI test.
+	sim.changed.disconnect(game.save_game)
+	career()
+	sim.changed.connect(game.save_game)
+	game.sync(0)
+	await settle()
+	h.show_card("pause")
+	h.visit("market")
+	var c = game.commerce
+	var deadline := Time.get_ticks_msec()+90000
+	while (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	var fresh: bool = c.environment == "" and c.prices.has(PACK) and not c.overlay and h.buttons.has(PACK)
+	check(fresh,"StoreKit product available before first purchase")
+	if not fresh: return
+	await capture("before-cancel","market")
+	for action in ["buy","restore"]:
+		note("User action "+action)
+		press(PACK if action == "buy" else "restore")
+		check(c.activity == action,action+" request dispatched")
+		deadline = Time.get_ticks_msec()+150000
+		while (c.activity != "" or c.overlay or game.pause.unfocused) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		note(action+" result "+c.status)
+		check(c.activity == "" and not c.overlay and not game.pause.native and not c.owned(PACK)
+			and not c.owned(BANNERS) and not sim.neighborhood_owned,action+" releases native pause without grants")
+		if c.activity != "" or c.overlay: return
+		await capture("after-"+action,"market")
+	h.back()
+	h.back()
+	await settle()
+	check(not game.pause.active() and h.modal == "","back to free play after native dialogs")
+	await capture("returned","")
 
 func career():
 	# Stock and progress are generated using the released game commands.

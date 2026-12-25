@@ -19,6 +19,7 @@ BUNDLE = "com.firinsimulator.bakery"
 TRACE = OUT / f"{SIZE}-simulator.txt"
 MODELS = {"iphone": "iPhone 17 Pro Max", "ipad": "iPad Pro 13-inch (M5)", "probe": "iPhone 17 Pro Max"}
 diagnostics = ThreadPoolExecutor(max_workers=2)
+MODELS["cancel"] = MODELS["iphone"]
 
 
 def note(message):
@@ -236,12 +237,60 @@ def check_qa(device):
         best_effort(screenshot, device, "qa")
 
 
+def check_dialogs(device):
+    install(device, QA_APP)
+    data = Path(sim("get_app_container", device, BUNDLE, "data"))
+    script = Path(__file__).with_name("run_dialogs.sh")
+    # XCTest writes system logs and screenshots. Keep those outside captures.
+    log = QA.parent / "xctest.log"
+    with log.open("w") as stream:
+        driver = subprocess.Popen(["bash", script, device], stdout=stream, stderr=subprocess.STDOUT)
+        previous = ""
+        progress = time.monotonic()
+        try:
+            while True:
+                path = next(data.rglob("ios-checks.txt"), None)
+                report = path.read_text() if path else ""
+                if report != previous:
+                    progress = time.monotonic()
+                    previous = report
+                    note(report.splitlines()[-1])
+                    if "User action " in report and report.endswith("Native overlay=true\n"):
+                        action = report.split("User action ")[-1].splitlines()[0]
+                        time.sleep(2)
+                        best_effort(screenshot, device, action + "-sheet")
+                if next(data.rglob("ios-done.txt"), None) or next(data.rglob("ios-failed.txt"), None):
+                    break
+                if driver.poll() is not None and driver.returncode:
+                    raise RuntimeError("XCUITest driver exited with " + str(driver.returncode))
+                if time.monotonic() - progress > (180 if report else 480):
+                    raise RuntimeError("No progress during dialog check")
+                time.sleep(0.5)
+            if driver.wait(timeout=160) or not next(data.rglob("ios-done.txt"), None):
+                raise RuntimeError("Incomplete StoreKit dialog check")
+        finally:
+            if driver.poll() is None:
+                driver.terminate()
+            collect(data, "dialogs")
+            for line in log.read_text(errors="replace").splitlines():
+                tap = re.search(r"FirinUI tapped Cancel for (buy|restore)", line)
+                if tap:
+                    note(tap.group())
+                elif ("error:" in line or "Error)" in line or "failed to" in line) and "@" not in line:
+                    # Only toolchain failures, no arbitrary XCTest UI text.
+                    if any(tag in line for tag in ("xcodebuild:", "StoreDialogs.swift:", "Error)", "gem install")):
+                        note(line[:220])
+
+
 def run(name, runtime, attempt):
     device = sim("create", "Firin-" + SIZE, name, runtime)
     try:
         note(f"{name} {runtime} clean attempt {attempt}")
         sim("boot", device)
         sim("bootstatus", device, "-b", timeout=600)
+        if SIZE == "cancel":
+            check_dialogs(device)
+            return
         install(device, APP)
         clean = clean_launch(device)
         if SIZE != "probe":
@@ -284,6 +333,9 @@ subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 QA_APP = QA.parent / "Firin.app"
 shutil.copytree(APP, QA_APP)
 shutil.copyfile(QA, QA_APP / "Firin.pck")
+if SIZE == "cancel":
+    with (QA_APP / "override.cfg").open("a") as config:
+        config.write("\n[firin_qa]\ncancel=true\n")
 subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
 runtimes = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
 note("Simulator host " + platform.machine())
