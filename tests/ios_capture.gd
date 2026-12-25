@@ -146,7 +146,7 @@ func finish():
 	marker("done" if errors == 0 else "failed","PASS" if errors == 0 else "FAIL")
 
 func cancellation_run() -> bool:
-	return OS.has_feature("ios") and OS.has_feature("simulator") and ProjectSettings.get_setting("firin_qa/cancel",false)
+	return OS.has_feature("ios") and OS.has_feature("simulator") and ProjectSettings.get_setting("firin_qa/dialog","") in ["buy","restore"]
 
 func native_cancellations():
 	# Only in a new signed-out Simulator with the external Cancel-only UI test.
@@ -165,18 +165,18 @@ func native_cancellations():
 	check(fresh,"StoreKit product available before first purchase")
 	if not fresh: return
 	await capture("before-cancel","market")
-	for action in ["buy","restore"]:
-		note("User action "+action)
-		press(PACK if action == "buy" else "restore")
-		check(c.activity == action,action+" request dispatched")
-		deadline = Time.get_ticks_msec()+150000
-		while (c.activity != "" or c.overlay or game.pause.unfocused) and Time.get_ticks_msec() < deadline:
-			await get_tree().process_frame
-		note(action+" result "+c.status)
-		check(c.activity == "" and not c.overlay and not game.pause.native and not c.owned(PACK)
-			and not c.owned(BANNERS) and not sim.neighborhood_owned,action+" releases native pause without grants")
-		if c.activity != "" or c.overlay: return
-		await capture("after-"+action,"market")
+	var action: String = ProjectSettings.get_setting("firin_qa/dialog")
+	note("User action "+action)
+	press(PACK if action == "buy" else "restore")
+	check(c.activity == action,action+" request dispatched")
+	deadline = Time.get_ticks_msec()+160000
+	while (c.activity != "" or c.overlay or game.pause.unfocused) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	note(action+" result "+c.status)
+	check(c.activity == "" and not c.overlay and not game.pause.native and not c.owned(PACK)
+		and not c.owned(BANNERS) and not sim.neighborhood_owned,action+" releases native pause without grants")
+	if c.activity != "" or c.overlay: return
+	await capture("after-"+action,"market")
 	h.back()
 	h.back()
 	await settle()

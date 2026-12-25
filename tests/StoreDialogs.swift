@@ -8,25 +8,23 @@ final class StoreDialogs: XCTestCase {
         continueAfterFailure = false
         let game = XCUIApplication(bundleIdentifier: "com.firinsimulator.bakery")
         game.launch()
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for action in ["buy", "restore"] {
-            let deadline = Date(timeIntervalSinceNow: 145)
-            var dismissed = false
-            while Date() < deadline && !dismissed {
-                for host in [springboard, game] {
-                    let cancel = host.buttons["Cancel"].firstMatch
-                    if cancel.exists && cancel.isHittable {
-                        Thread.sleep(forTimeInterval: 8)
-                        cancel.tap()
-                        print("FirinUI tapped Cancel for " + action)
-                        dismissed = true
-                        break
-                    }
+        // StoreKit may present its sheet in a separate system process.
+        let hosts = ["com.apple.springboard", "com.apple.AuthKitUIService",
+                     "com.apple.AppStoreUIService", "com.apple.StoreKitUIService"]
+            .map { XCUIApplication(bundleIdentifier: $0) } + [game]
+        let deadline = Date(timeIntervalSinceNow: 280)
+        while Date() < deadline {
+            for (index, host) in hosts.enumerated() where host.state != .notRunning {
+                let cancel = host.buttons["Cancel"].firstMatch
+                if cancel.exists && cancel.isHittable {
+                    cancel.tap()
+                    print("FirinUI tapped Cancel on host \(index)")
+                    Thread.sleep(forTimeInterval: 65)
+                    return
                 }
-                Thread.sleep(forTimeInterval: 1)
             }
-            XCTAssertTrue(dismissed, "Cancel not found for " + action)
+            Thread.sleep(forTimeInterval: 1)
         }
-        Thread.sleep(forTimeInterval: 65)
+        XCTFail("No Cancel button on the signed-out simulator")
     }
 }

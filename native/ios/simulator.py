@@ -20,6 +20,7 @@ TRACE = OUT / f"{SIZE}-simulator.txt"
 MODELS = {"iphone": "iPhone 17 Pro Max", "ipad": "iPad Pro 13-inch (M5)", "probe": "iPhone 17 Pro Max"}
 diagnostics = ThreadPoolExecutor(max_workers=2)
 MODELS["cancel"] = MODELS["iphone"]
+MODELS["restore"] = MODELS["iphone"]
 
 
 def note(message):
@@ -281,7 +282,7 @@ def check_dialogs(device):
                 driver.terminate()
             collect(data, "dialogs")
             for line in log.read_text(errors="replace").splitlines():
-                tap = re.search(r"FirinUI tapped Cancel for (buy|restore)", line)
+                tap = re.search(r"FirinUI tapped Cancel on host [0-4]", line)
                 if tap:
                     note(tap.group())
                 elif ("error:" in line or "Error)" in line or "failed to" in line) and "@" not in line:
@@ -296,7 +297,7 @@ def run(name, runtime, attempt):
         note(f"{name} {runtime} clean attempt {attempt}")
         sim("boot", device)
         sim("bootstatus", device, "-b", timeout=600)
-        if SIZE == "cancel":
+        if SIZE in ("cancel", "restore"):
             check_dialogs(device)
             return
         install(device, APP)
@@ -341,9 +342,10 @@ subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 QA_APP = QA.parent / "Firin.app"
 shutil.copytree(APP, QA_APP)
 shutil.copyfile(QA, QA_APP / "Firin.pck")
-if SIZE == "cancel":
+if SIZE in ("cancel", "restore"):
     with (QA_APP / "override.cfg").open("a") as config:
-        config.write("\n[firin_qa]\ncancel=true\n")
+        action = "buy" if SIZE == "cancel" else "restore"
+        config.write(f'\n[firin_qa]\ndialog="{action}"\n')
 subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
 runtimes = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
 note("Simulator host " + platform.machine())

@@ -18,7 +18,7 @@ on:
       target:
         description: Simulator check to run
         type: choice
-        options: [all, devices, iphone, ipad, probe, cancel]
+        options: [all, devices, iphone, ipad, probe, cancel, restore]
         default: all
       build_number:
         description: Unused Apple build number, required for signed builds
