@@ -42,7 +42,7 @@ static func price(h, box, key: String):
 	elif c.bridge != null:
 		if c.querying:
 			text(h,h.w.t("Fiyat yükleniyor…","Loading price…"),false,box)
-		elif c.prices.has(key) and c.environment != "":
+		elif c.prices.has(key):
 			service(h,box,"buy",h.w.t("Satın al  ·  ","Buy  ·  ")+c.prices[key],key,"main")
 		else:
 			text(h,state(h.w,c.product_status if c.product_status!="" else "unavailable"),false,box)

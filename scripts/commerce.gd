@@ -103,7 +103,7 @@ func request(action: String, product := ""):
 			_refresh()
 			return
 		"buy":
-			if not prices.has(product) or owned(product) or environment == "": return
+			if not prices.has(product) or owned(product) or game.store.blocked: return
 			msg.product = product
 		"reward":
 			var offer: Dictionary = game.sim.s.reward_offer
@@ -133,10 +133,11 @@ func _persist() -> bool:
 	if not ok: status = "save_error"
 	return ok
 
-func _rights(list: Array, complete: bool) -> bool:
+func _rights(list: Array, complete: bool, revoked := "") -> bool:
 	var map: Dictionary = game.sim.s.store_rights
 	var old: Array = map.get(environment,[])
 	var updated := [] if complete else old.duplicate()
+	if revoked in game.sim.STORE_PRODUCTS: updated.erase(revoked)
 	for product in list:
 		if product in game.sim.STORE_PRODUCTS and product not in updated:
 			updated.append(product)
@@ -189,7 +190,7 @@ func _receive(raw: String):
 			product_status = "" if not prices.is_empty() else "unavailable"
 		"rights":
 			if environment == "" or not event.get("products") is Array: return
-			_rights(event.products,event.get("complete",false) == true)
+			_rights(event.products,event.get("complete",false) == true,event.get("revoked",""))
 		"purchase":
 			var token = event.get("token","")
 			if environment == "" or event.get("product") not in game.sim.STORE_PRODUCTS or not token is String or token.is_empty(): return

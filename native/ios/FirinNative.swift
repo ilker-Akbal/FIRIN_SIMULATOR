@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import StoreKit
 import UIKit
 import GoogleMobileAds
@@ -43,7 +42,6 @@ final class FirinNative: NSObject {
     private var environment: String?
     private var unfinished = [String: Transaction]()
     private var updates: Task<Void, Never>?
-    private let connectivity = NWPathMonitor()
     private var revision = 0
     private var overlay: String?
     private var placement = false
@@ -69,7 +67,6 @@ final class FirinNative: NSObject {
 
     func stop() {
         updates?.cancel()
-        connectivity.cancel()
         NotificationCenter.default.removeObserver(self)
         placement = false
         hideBanner()
@@ -96,7 +93,7 @@ final class FirinNative: NSObject {
         switch action {
         case "start":
             guard updates == nil, Bundle.main.bundleIdentifier == bundleID else { return }
-            connectivity.start(queue: .main)
+            trace("start from loaded scene, listening for updates")
             updates = Task { [weak self] in
                 for await result in Transaction.updates {
                     guard let self, !Task.isCancelled else { return }
@@ -104,14 +101,38 @@ final class FirinNative: NSObject {
                 }
             }
             Task { await reconcile() }
+#if targetEnvironment(simulator)
+            // Isolated diagnostic launch only. The result never grants rights.
+            if #available(iOS 16.0, *), ProcessInfo.processInfo.environment["FIRIN_APP_TRANSACTION_PROBE"] == "1" {
+                Task {
+                    trace("probe: AppTransaction.shared begin")
+                    _ = try? await AppTransaction.shared
+                    trace("probe: AppTransaction.shared returned")
+                }
+            } else {
+                Task {
+                    for _ in 0..<45 {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        guard Self.current === self else { return }
+                        if UIApplication.shared.applicationState == .active,
+                           let root = presenter, root.viewIfLoaded?.window != nil {
+                            trace("loaded scene visible with active key window")
+                            return
+                        }
+                    }
+                }
+            }
+#endif
         case "resume":
+            trace("resume")
             if overlay != "restore" { Task { await reconcile() } }
             layoutBanner()
         case "products":
             Task { await prices() }
         case "buy":
             guard let key = data["product"] as? String, let product = storeProducts[key],
-                  environment != nil, AppStore.canMakePayments, begin(action) else {
+                  product.id == products[key], product.type == .nonConsumable,
+                  AppStore.canMakePayments, begin(action) else {
                 status(action, "unavailable")
                 return
             }
@@ -153,6 +174,20 @@ final class FirinNative: NSObject {
         }
     }
 
+#if targetEnvironment(simulator)
+    private var stages = ""
+#endif
+    private func trace(_ message: String) {
+#if targetEnvironment(simulator)
+        // Only constant stage names, never product receipts or account details.
+        let line = "FirinStore \(message)\n"
+        FileHandle.standardError.write(Data(line.utf8))
+        stages += line
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("FirinStages.log")
+        try? stages.write(to: output, atomically: true, encoding: .utf8)
+#endif
+    }
+
     private func begin(_ name: String) -> Bool {
         guard Self.current === self, overlay == nil else { return false }
         overlay = name
@@ -189,26 +224,6 @@ extension FirinNative {
         return nil
     }
 
-    private func resolveEnvironment() async -> Bool {
-        if #available(iOS 16.0, *) {
-            do {
-                guard case .verified(let app) = try await AppTransaction.shared,
-                      app.bundleID == bundleID, let value = domain(app.environment),
-                      value != "apple" || app.appID == 6851883701 else { return false }
-                return bind(value)
-            } catch { return false }
-        }
-        // iOS 15 predates AppTransaction. A receipt selects a cache only.
-        // Every grant still requires a StoreKit-verified Transaction.
-        guard let url = Bundle.main.appStoreReceiptURL,
-              FileManager.default.fileExists(atPath: url.path) else { return false }
-        switch url.lastPathComponent {
-        case "sandboxReceipt": return bind("apple_sandbox")
-        case "receipt": return bind("apple")
-        default: return false
-        }
-    }
-
     private func key(_ transaction: Transaction) -> String? {
         guard transaction.appBundleID == bundleID, transaction.productType == .nonConsumable,
               let key = products.first(where: { $0.value == transaction.productID })?.key else { return nil }
@@ -221,7 +236,7 @@ extension FirinNative {
             case "Sandbox", "Xcode": guard bind("apple_sandbox") else { return nil }
             default: return nil
             }
-        } else if environment == nil { return nil }
+        } else { return nil }
         return key
     }
 
@@ -233,15 +248,17 @@ extension FirinNative {
     }
 
     @discardableResult
-    private func receive(_ result: VerificationResult<Transaction>) -> Bool {
-        guard case .verified(let transaction) = result, let key = key(transaction) else {
+    private func receive(_ result: VerificationResult<Transaction>, expected: String? = nil) -> Bool {
+        guard case .verified(let transaction) = result,
+              expected == nil || transaction.productID == expected, let key = key(transaction) else {
             status("buy", "error")
             return false
         }
         revision += 1
         if transaction.revocationDate != nil {
             unfinished.removeValue(forKey: String(transaction.id))
-            Task { await reconcile(revoked: key) }
+            if key == "remove_banners" { noBanners = false }
+            send("rights", ["products": [String](), "complete": false, "revoked": key])
             if overlay == "buy" { status("buy", "unavailable") }
             return false
         }
@@ -250,40 +267,42 @@ extension FirinNative {
     }
 
     @discardableResult
-    private func reconcile(revoked: String? = nil, synced: Bool = false) async -> Bool {
+    private func reconcile() async -> Bool {
         revision += 1
         let currentRevision = revision
-        let verifiedApp = await resolveEnvironment()
-        // An offline/partial result may grant verified purchases but cannot
-        // silently erase the last saved entitlement through absence alone.
-        var complete = (verifiedApp && (synced || connectivity.currentPath.status == .satisfied)) || revoked != nil
+        // A query can return only part of the local history. Merge verified
+        // grants. Absence alone never revokes another saved product.
+        trace("currentEntitlements begin")
+        var verified = true
         var grants = Set<String>()
         for await result in Transaction.currentEntitlements {
+            guard currentRevision == revision, Self.current === self else { return false }
             guard case .verified(let transaction) = result, let product = key(transaction) else {
-                complete = false
+                verified = false
                 continue
             }
-            if transaction.revocationDate == nil && product != revoked { grants.insert(product) }
+            if transaction.revocationDate == nil { grants.insert(product) }
         }
         guard currentRevision == revision, Self.current === self else { return false }
-        if environment != nil {
-            if complete || grants.contains("remove_banners") {
-                noBanners = grants.contains("remove_banners")
-                if noBanners { hideBanner() }
-            }
-            send("rights", ["products": grants.sorted(), "complete": complete])
+        trace("currentEntitlements end, unfinished begin")
+        if !grants.isEmpty {
+            if grants.contains("remove_banners") { noBanners = true; hideBanner() }
+            send("rights", ["products": grants.sorted(), "complete": false])
         }
         for await result in Transaction.unfinished {
             guard currentRevision == revision, Self.current === self else { return false }
             if case .verified(let transaction) = result, transaction.revocationDate == nil,
-               let product = key(transaction), product != revoked {
+               let product = key(transaction) {
                 deliver(transaction, as: product)
             }
         }
-        return complete
+        trace("unfinished end")
+        return verified && currentRevision == revision && Self.current === self
     }
 
     private func prices() async {
+        trace("Product.products begin")
+        defer { trace("Product.products end") }
         do {
             let result = try await Product.products(for: Array(products.values))
             var prices = [String: String]()
@@ -303,7 +322,7 @@ extension FirinNative {
         defer { end("buy") }
         do {
             switch try await product.purchase() {
-            case .success(let result): receive(result)
+            case .success(let result): receive(result, expected: product.id)
             case .userCancelled: status("buy", "cancelled")
             case .pending: status("buy", "pending")
             @unknown default: status("buy", "error")
@@ -316,8 +335,9 @@ extension FirinNative {
     private func restore() async {
         defer { end("restore") }
         do {
+            trace("user restore AppStore.sync")
             try await AppStore.sync()
-            let reconciled = await reconcile(synced: true)
+            let reconciled = await reconcile()
             status("restore", reconciled ? "success" : "error")
         } catch StoreKitError.userCancelled { status("restore", "cancelled") }
         catch StoreKitError.networkError { status("restore", "offline") }

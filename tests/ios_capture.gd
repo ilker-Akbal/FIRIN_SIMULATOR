@@ -6,7 +6,9 @@ const Market := preload("res://scripts/market_cards.gd")
 
 class TestProvider extends RefCounted:
 	signal event(raw: String)
-	func request(_raw: String): pass
+	var commands := []
+	func request(raw: String):
+		commands.append(JSON.parse_string(raw).get("type"))
 
 var game
 var sim
@@ -63,8 +65,11 @@ func settle():
 	for i in 5: await get_tree().process_frame
 
 func capture(name: String, modal: String):
+	note(name+" begin process_frame")
 	await settle()
+	note(name+" end process_frame, begin frame_post_draw")
 	await RenderingServer.frame_post_draw
+	note(name+" end frame_post_draw")
 	var slot: float = game.commerce.reserve()
 	var safe: Rect2 = h.area
 	safe.size.y -= slot
@@ -75,11 +80,12 @@ func capture(name: String, modal: String):
 		check(slot > 0, name+" ad slot reserved")
 	var shot := get_viewport().get_texture().get_image()
 	if shot.save_png("user://ios-"+name+".png") != OK: check(false,"Screenshot "+name)
+	note(name+" saved")
 
 	if OS.has_feature("ios") and modal == "market":
 		var key := "native-"+name
 		marker(key,"ready")
-		var deadline := Time.get_ticks_msec()+100000
+		var deadline := Time.get_ticks_msec()+165000
 		while not FileAccess.file_exists("user://ios-"+key+"-done.txt") and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		check(FileAccess.file_exists("user://ios-"+key+"-done.txt"),name+" simulator screenshot handoff")
@@ -101,6 +107,10 @@ func run():
 		check(game.commerce.bridge != null,"FirinStore singleton")
 	else:
 		note("Desktop script check only, no iOS bridge")
+	check(game.loaded and sim.s.day == 1 and not game.pause.native,"free first day without authentication")
+	await capture("first-day","")
+	act("prepare","loaf")
+	check(sim.s.job.is_empty() and sim.s.bench.get("left",-1) == 0,"free preparation completes")
 	# Don't perform hundreds of synchronous disk writes while building the
 	# temporary starting position on the simulator's main thread.
 	sim.changed.disconnect(game.save_game)
@@ -171,7 +181,7 @@ func native_screens():
 		if c.bridge != null:
 			check(not c.querying and not c.overlay,lang+" native query settled without active overlay")
 			for key in [PACK,BANNERS]:
-				if c.prices.has(key) and c.environment != "":
+				if c.prices.has(key):
 					check(h.buttons.has(key) and h.buttons[key].text.contains(c.prices[key]),lang+" native displayPrice "+key)
 				elif not c.querying:
 					check(not h.buttons.has(key) and h.buttons.has("products"),lang+" unavailable "+key+" offers retry only")
@@ -218,7 +228,7 @@ func free_order():
 	if OS.has_feature("ios"):
 		lifecycle_started = true
 		marker("background-ready","ready")
-		var deadline := Time.get_ticks_msec()+110000
+		var deadline := Time.get_ticks_msec()+165000
 		while not resumed and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		lifecycle_started = false
@@ -246,8 +256,8 @@ func simulated_checks():
 	note("TEST PROVIDER ONLY from here. No StoreKit purchase or Google ad shown by these checks.")
 	var c = preload("res://scripts/commerce.gd").new()
 	game.commerce = c
-	c.start(game,TestProvider.new())
-	await simulated_event({"type":"ready","environment":"mock"})
+	var provider = TestProvider.new()
+	c.start(game,provider)
 	await simulated_event({"type":"ads","allowed":true})
 	h.visit("market")
 	await simulated_event({"type":"status","action":"products","status":"offline"})
@@ -256,13 +266,29 @@ func simulated_checks():
 		"mock offline explanation, retry and no purchases")
 	press("products")
 	await simulated_event({"type":"products","prices":{PACK:"QA",BANNERS:"QA"}})
-	for result in ["cancelled","pending"]:
+	check(c.environment == "" and h.buttons.has(PACK),"localized product enables first purchase without environment")
+	for result in ["cancelled","pending","error"]:
+		var requests: int = provider.commands.count("buy")
 		press(PACK)
+		check(c.activity == "buy" and provider.commands.count("buy") == requests+1,"mock first buy request")
+		await simulated_event({"type":"overlay","active":true})
 		await simulated_event({"type":"status","action":"buy","status":result})
-		check(c.status == result and not c.owned(PACK) and not sim.neighborhood_owned,"mock "+result+" grants no rights")
+		await simulated_event({"type":"overlay","active":false})
+		check(c.status == result and not c.owned(PACK) and not sim.neighborhood_owned and not game.pause.native,
+			"mock "+result+" grants no rights, native pause cleared")
+	press("restore")
+	await simulated_event({"type":"overlay","active":true})
+	await simulated_event({"type":"status","action":"restore","status":"cancelled"})
+	await simulated_event({"type":"overlay","active":false})
+	check(c.status == "cancelled" and not game.pause.native and not c.owned(PACK),"mock restore cancellation releases pause")
+	await simulated_event({"type":"purchase","product":PACK,"token":"unbound"})
+	check(not provider.commands.has("finish") and not c.owned(PACK),"unbound callback ignored")
 	press(PACK)
+	await simulated_event({"type":"ready","environment":"mock"})
 	await simulated_event({"type":"purchase","product":PACK,"token":"qa"})
-	check(c.owned(PACK) and sim.neighborhood_owned,"mock pack access")
+	await simulated_event({"type":"purchase","product":PACK,"token":"qa"})
+	await simulated_event({"type":"rights","complete":false,"products":[]})
+	check(c.owned(PACK) and sim.neighborhood_owned and sim.s.store_rights.mock == [PACK],"mock replay and partial result keep one grant")
 	h.back()
 	press("next")
 	act("cashier")
@@ -302,6 +328,8 @@ func simulated_checks():
 	save.load_game(fresh)
 	check(save.previous_ok and JSON.stringify(fresh.snapshot()) == JSON.stringify(sim.snapshot())
 		and fresh.s.store_rights.keys() == ["mock"],"disk round trip, rights only in mock environment")
+	await simulated_event({"type":"rights","complete":false,"products":[],"revoked":PACK})
+	check(not c.owned(PACK) and c.owned(BANNERS),"mock revocation affects only verified product")
 	h.back()
 
 func act(action: String,recipe: String="loaf"):
