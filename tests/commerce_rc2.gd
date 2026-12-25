@@ -86,6 +86,10 @@ func integration():
 	await send({"type":"status","action":"products","status":"offline"})
 	expect(fake.count("consent")==1 and c.prices.is_empty(),"no consent retry loop")
 	await activate_key("products")
+	# Replay a batch in the same frame, including three redraws before layout.
+	for message in [{"type":"ready","environment":"mock"},{"type":"ads","allowed":true},{"type":"rights","products":[],"complete":true}]:
+		fake.event.emit(JSON.stringify(message))
+	await settle(4)
 	await providers()
 	expect(not c.placement.is_empty() and h.buttons.has("privacy"),"eligible after consent")
 	await activate_key("privacy")

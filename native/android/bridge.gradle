@@ -1,0 +1,32 @@
+// Applied by the stock Godot app template in android/build.
+def pluginRoot = file('../../native/android')
+def playKey = providers.environmentVariable('FIRIN_PLAY_PUBLIC_KEY').orElse('').get().trim()
+if (!(playKey ==~ /[A-Za-z0-9+\/=]*/)) throw new GradleException('Invalid Play public key format')
+
+android {
+    sourceSets.main.java.srcDir(new File(pluginRoot, 'java'))
+    sourceSets.standard.manifest.srcFile(new File(pluginRoot, 'AndroidManifest.xml'))
+    signingConfigs.debug.enableV2Signing = true
+    signingConfigs.debug.enableV3Signing = true
+    defaultConfig {
+        buildConfigField 'String', 'FIRIN_PLAY_PUBLIC_KEY', '"' + playKey + '"'
+    }
+    buildTypes {
+        debug {
+            manifestPlaceholders.firinAdApp = 'ca-app-pub-3940256099942544~3347511713'
+            buildConfigField 'String', 'FIRIN_BANNER', '"ca-app-pub-3940256099942544/9214589741"'
+            buildConfigField 'String', 'FIRIN_REWARDED', '"ca-app-pub-3940256099942544/5224354917"'
+        }
+        release {
+            manifestPlaceholders.firinAdApp = 'ca-app-pub-6107626869594815~3564171913'
+            buildConfigField 'String', 'FIRIN_BANNER', '"ca-app-pub-6107626869594815/4155887216"'
+            buildConfigField 'String', 'FIRIN_REWARDED', '"ca-app-pub-6107626869594815/3629594406"'
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.android.billingclient:billing:9.2.1'
+    implementation 'com.google.android.gms:play-services-ads:25.6.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+}

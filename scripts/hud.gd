@@ -571,10 +571,21 @@ func redraw_card():
 	var previous: String = modal
 	var offset: int = body.get_parent().scroll_vertical
 	show_card(previous)
-	var view = body.get_parent()
-	get_tree().process_frame.connect(func():
-		if is_instance_valid(view) and view.is_inside_tree(): view.scroll_vertical = offset
-	,CONNECT_ONE_SHOT)
+	var instance: int = body.get_instance_id()
+	get_tree().process_frame.connect(func(): _scroll_to(instance,offset),CONNECT_ONE_SHOT)
+
+func _scroll_to(instance: int, offset: int):
+	if is_instance_valid(body) and body.get_instance_id() == instance and body.is_inside_tree():
+		body.get_parent().scroll_vertical = offset
+
+func _fit_card(instance: int, margins: int):
+	# Several native events can arrive before the next layout pass.
+	if not is_instance_valid(body) or body.get_instance_id()!=instance or not body.is_inside_tree(): return
+	var scroll: ScrollContainer = body.get_parent()
+	var stack: VBoxContainer = scroll.get_parent()
+	var center: CenterContainer = stack.get_parent().get_parent()
+	var max_h: float = center.size.y - stack.get_child(0).get_combined_minimum_size().y - footer.get_combined_minimum_size().y - margins
+	scroll.custom_minimum_size.y = minf(max_h,body.get_combined_minimum_size().y+4)
 
 func show_card(id: String):
 	if id == "market" and sim.s.day < 2: return
@@ -662,13 +673,10 @@ func show_card(id: String):
 	footer = vbox(10)
 	stack.add_child(footer)
 	Cards.build(self)
-	var refresh := func():
-		if is_instance_valid(scroll) and scroll.is_inside_tree():
-			var max_h: float = center.size.y - header.get_combined_minimum_size().y - footer.get_combined_minimum_size().y - 2*(padding+spacing) - 36
-			scroll.custom_minimum_size.y = minf(max_h,scroll.get_child(0).get_combined_minimum_size().y+4)
+	var refresh := _fit_card.bind(body.get_instance_id(),2*(padding+spacing)+36)
 	body.minimum_size_changed.connect(refresh)
 	refresh.call()
-	get_tree().process_frame.connect(refresh,CONNECT_ONE_SHOT)
+	get_tree().process_frame.connect(func(): refresh.call(),CONNECT_ONE_SHOT)
 
 func choose(key: String):
 	recipe = key

@@ -1,10 +1,10 @@
-# Fırın Simülatörü · 1.0.0-rc1
+# Fırın Simülatörü · 1.0.0-rc2
 
 Günışığı Fırını’nda bir tepsi somun hazırlayıp satışa çıkarın. Normal satışlarda toplam 24 somuna ulaştığınızda simit açılır. Altı simit sattıktan sonra hazırlık aşamasında rafı genişletebilirsiniz. Dördüncü günden itibaren talebe göre menünüzü planlayabilir, toplam 60 satıştan sonra kasayı bir vardiyalığına kasiyere bırakabilirsiniz. **90 normal satıştan sonra** komşu kafeye altı poğaça hazırlamak için kasadaki günlük teklifi inceleyebilirsiniz. **120 normal satışta** kalıcı fırın geliştirmesi açılır. **150 normal satıştan sonraki ilk hazırlıkta** poğaçayı günlük menüye kendiniz ekleyebilirsiniz. **180 normal satıştan sonraki ilk hazırlıkta** mahalleye duyuru yaparak Yoğun gün seçebilirsiniz.
 
 ## Windows’ta başlatma
 
-1. `C:\Dev\FIRIN_SIMULATOR\artifacts\builds\Firin-1.0.0-rc1.exe` dosyasına çift tıklayın. Oyun dosyaları EXE içinde.
+1. `C:\Dev\FIRIN_SIMULATOR\artifacts\builds\Firin-1.0.0-rc2.exe` dosyasına çift tıklayın. Oyun dosyaları EXE içinde.
 2. Fareyle hamur tezgâhına veya sarı etiketine tıklayın. **6 somun hazırla** düğmesine basın.
 3. Tepsi hazır olduğunda **Fırın** üzerinden pişirmeyi başlatın. Pişen tepsiyi **Satış rafı** üzerinden yerleştirin. İlk gün müşteri hemen gelir. Sipariş balonu müşteriyi takip eder. Sarı okun gösterdiği kasaya veya **Kasa** etiketine dokunup **Sat +7** düğmesine basın. İlk satıştan sonra simit hedefini görebilirsiniz.
 4. Her işlem kartı açıldığında saat durur. **Esc** veya **Android geri** önce kartı kapatır. Oyun ekranında aynı tuşla duraklatma menüsünü açabilirsiniz. Ses, dil, yardım ve öğreticiyi atlama seçenekleri bu menüdedir.
@@ -106,19 +106,19 @@ Manuel servis, kasiyer, hız, fırın türü, önceki günden kalan ürünler ve
 | Proje kökü | `C:\Dev\FIRIN_SIMULATOR` |
 | Motor | Godot 4.7.2.stable.official.ed1daf0bf, GDScript, GL Compatibility |
 | Şablonlar | `C:\Users\HP\AppData\Roaming\Godot\export_templates\4.7.2.stable` |
-| Windows x86-64 release | `C:\Dev\FIRIN_SIMULATOR\artifacts\builds\Firin-1.0.0-rc1.exe` |
-| Android debug | `C:\Dev\FIRIN_SIMULATOR\artifacts\builds\Firin-1.0.0-rc1-debug.apk` |
-| Android hedefi | ARM64 ve x86-64, paket `com.firinsimulator.bakery`, versionCode 13, minimum API 24, hedef API 36 |
+| Windows x86-64 release | `C:\Dev\FIRIN_SIMULATOR\artifacts\builds\Firin-1.0.0-rc2.exe` |
+| Android debug | `C:\Dev\FIRIN_SIMULATOR\artifacts\builds\Firin-1.0.0-rc2-debug.apk` |
+| Android hedefi | ARM64 ve x86-64, paket `com.firinsimulator.bakery`, versionCode 14, minimum API 24, hedef API 36 |
 | Araçlar | JDK 17.0.21, Android SDK Build Tools 36.1.0, imza v2/v3 doğrulandı |
-| iOS | Yatay ekran, ARM64 dışa aktarma önayarı mevcut. Bu sürümde iOS paketi üretilmedi. |
+| iOS | ARM64, iPhone ve iPad için kaynak ve [özel depoda macOS derleme iş akışı](.github/workflows/ios.yml). Henüz yüklenebilir bir TestFlight derlemesi yok. |
 
 Android’de USB hata ayıklaması açık, yetkilendirilmiş bir test cihazına kurmak için proje kökünden çalıştırın.
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r '.\artifacts\builds\Firin-1.0.0-rc1-debug.apk'
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r '.\artifacts\builds\Firin-1.0.0-rc2-debug.apk'
 ```
 
-Oyun internet erişimi veya hesap gerektirmez. Modeller, arayüz simgeleri ve sesler proje içinde üretilir. Nunito yazı tipinin lisansı `assets/OFL.txt` içindedir.
+Temel oyun çevrimdışı çalışır. Satın alma, geri yükleme ve reklam hizmetleri bağlantı gerektirebilir. Modeller, arayüz simgeleri ve sesler proje içinde üretilir. Nunito yazı tipinin lisansı `assets/OFL.txt` içindedir.
 
 ## Kayıt ve denge
 
@@ -216,6 +216,34 @@ Toplam **60 normal ürün satışında** kasiyer kalıcı olarak açılır. Manu
 3. Kasiyer öndeki müşterinin istediği ürün raftaysa 2 aktif saniyede satış yapar. Ürün yoksa kasada eksik ürün görünür. Arkadaki müşterilere geçmez. Servis alanın sabrı durur, diğerlerinin süresi işler. Satış tamamlanana kadar ürün rafta yer kaplar.
 4. Kasiyer çalışırken kasa kartı sipariş ve görev durumunu gösterir. Fırıncı üretime ve stoklamaya devam edebilir. Kapanışta yarım servis iptal edilir, ürün rafta kalır. Kapanış raporunda ücret ayrı satırdadır. **Maliyet ve kâr** ayrıntılarında faaliyet kârı görülebilir.
 
+## Mahalle Siparişleri ve defter
+
+İkinci günden itibaren **Duraklat → Mağaza** veya **Gün sonu raporu → Mağaza** üzerinden dört bölümü inceleyin. Fiyatlar cihazdaki mağazadan gelir. Windows’ta ücretsiz görevler, defter ve temel oyun çalışır. Satın alma ve reklam hizmetleri desteklenmediğinde ücretli bir işlem gösterilmez.
+
+- **Kasa → Mahalle Siparişleri** ilk uygun hazırlıkta 90 normal satış ve kafe erişimiyle açılır. Tek bir dış iş seçin. Kabul, teslim, iptal veya süre sonundan sonra aynı gün kafe ile mahalle arasında geçiş yapılamaz.
+- Ücretsiz İlk Komşu için açmadan önce 6 somun teslim edin. Kahvaltı Sepeti için en az 6 normal satıştan sonra 3 somun ve 3 simidi birlikte verin. İki Durak’ta 6 satıştan sonra 3 somun, 12 satıştan sonra 3 simit teslim edin. Bu üç iş tekrar oynanabilir.
+- **Okul**, **Atölye** ve **Buluşma** dörder işten oluşur. Her bölüm kendi içinde sırayla ilerler. Atölye ve Buluşma normal poğaça satışı ister. Buluşma için büyük raf ve üç ürünlü menü, son iki işte ayrıca Yoğun gün gerekir. Satın alma bu koşulları değiştirmez. [Adetler, satış eşikleri ve görev tanımları](scripts/neighborhood.gd) kartlarda iki dilde gösterilir.
+- **Satış rafı → Üretim planı** kalan tüm aşamaları sayar ve sıradaki aşamayı gösterir. Teslimatı kasadan yapın. Normal satış eşiğini geçtikten sonra vardiya bitene kadar teslim edebilirsiniz. Hazırlık teslimatları açılıştan önce yapılır. Eksik ürün varsa ödeme ve kısmi teslim yapılmaz. İptal veya süre sonu daha önceki teslimatların ödemesini geri almaz.
+- Bir bölüm finalinde dış teslimatlara ek olarak tüm normal müşterileri karşılayın. Kapanışta alınan okul zili, atölye kupası veya şenlik fenerini hazırlıkta **Duraklat → Hatıralar** ile kasanın yanına yerleştirin. Ustalık rozeti duvarda kalır.
+- **Ustalık sonrası → Duraklat → Mahalle Defteri** ücretsizdir. Hazırlıkta bir hedef seçin. Ücretsiz teslimat, İki Durak, iki farklı günün favorisini satma, dengeli üç ürün, vardiyada ikmal ve 24 satış hedefleri için koşullar ve ilerleme kartta görünür. Başarılar tek seferlik damga verir. Önceki günler için tahmin yapılmaz.
+
+### Mağaza, reklam ve ödeme
+
+| Kalıcı hak | Apple ürün kimliği ve kayıt numarası | Play için önerilen kimlik | ABD baz fiyatı |
+|---|---|---|---|
+| Banner Reklamlarını Kaldır | `com.firinsimulator.bakery.remove_banners` · 6851885257 | `remove_banners` | 1,99 USD |
+| Mahalle Siparişleri | `com.firinsimulator.bakery.neighborhood_orders` · 6851900716 | `neighborhood_orders` | 3,99 USD |
+
+Uygulama ücretsizdir. Mahalle paketi 12 görev ve kazanılabilir üç hatıra içerir. Banner kaldırma ayrı bir üründür. Adaçayı ve Mavi Çini hâlâ 240 oyun parasıdır. **Satın alımları geri yükle** aynı platformun mağaza hesabına aittir. Oyun kaydı yereldir. İade yeni ücretli işlerin kabulünü kapatır, geçmiş, stok ve devam eden teslimatlar korunur.
+
+Bannerlar sadece ikinci günden itibaren mağaza ve raporda ayrılan alana yüklenir. Ödüllü reklam oyuncunun seçimiyle başlar ve banner kaldırıldıktan sonra da isteğe bağlı kalır. Gerekli olduğunda UMP gizlilik tercihleri mağazadan açılır. Hizmet kullanılamazsa oyuna dönebilirsiniz.
+
+İkinci günden itibaren normal satışla kapanan her uygun oyun günü, bekleyen başka teklif yoksa satış adedi kadar, en fazla **24** para teklif eder. Kaynak gün ve tutar kalıcıdır. Yeni kapanışlar teklifi değiştirmez. Ödeme yalnızca ilgili denemenin SDK kazanım olayıyla yapılır. Kapanış nakdi ve kâr sabit kalır. Sonraki gün alınırsa kaynağıyla birlikte maliyet ve kâr kartında ayrı nakit hareketi görünür. Reklam geliri, mahalle teslimatı ve mağaza hakları normal satış sayacını artırmaz. Mahalle geliri ve ürün maliyeti faaliyet kârına girer.
+
+[Android derlemesi ve lisanslar](docs/android.md) Godot 4.7.2 eklentisiyle Play Billing 9.2.1, Google Mobile Ads Legacy 25.6.0 ve UMP 4.0.0 kullanır. [iOS kaynağı ve macOS iş akışı](docs/ios.md) StoreKit 2, Google Mobile Ads 13.13.0 ve UMP 3.1.0 kullanacak şekilde ayarlandı. Apple pazarlama sürümü 1.0.0, cihaz hedefi iOS 15, derleme hedefi Xcode 26 ve iOS 26 SDK’dır. iOS için native derleme doğrulaması bekliyor.
+
+[TR destek](https://ilker-akbal.github.io/firin/tr/support/) · [TR gizlilik](https://ilker-akbal.github.io/firin/tr/privacy/) · [EN support](https://ilker-akbal.github.io/firin/en/support/) · [EN privacy](https://ilker-akbal.github.io/firin/en/privacy/)
+
 ## Komşu kafeden sipariş
 
 Erişim, manuel ve kasiyerli **normal satışlar 90’a ulaşınca** kalıcı açılır. İşçilik siparişleri ve kafeye satılan ürünler bu sayaca girmez. Büyük raf veya kasiyer kullanımı gerekmez. Vardiya sırasında eşiği geçtiyseniz ilk teklif sonraki hazırlıkta görünür.
@@ -228,11 +256,15 @@ Erişim, manuel ve kasiyerli **normal satışlar 90’a ulaşınca** kalıcı a�
 
 **Açılış kuralı** — Poğaça menüdeyse ve kabul edilmiş kafe siparişi bekliyorsa dükkân açılamaz. **Kasa → Toplu sipariş** üzerinden hazırlıkta teslim edin ya da siparişten vazgeçin. Bir diğer seçenek **Günün menüsü** kartından poğaçayı çıkarmak ve kafe işini vardiyada sürdürmektir. Açılış engellendiğinde ücret alınmaz, müşteri planı kesinleşmez ve stok değişmez. Kabul edilmemiş, teslim edilmiş veya iptal edilmiş teklif açılışı engellemez. Sipariş kabulü yalnızca hazırlıkta yapılabilir.
 
-Normal satış ve kafe teslimi aynı raftaki poğaçaları kullanır. Ayrılmış stok yoktur. Sipariş iptal edilirse ürünler rafta kalır ve erişim açıksa normal menüde satılabilir.
+Normal satış ve kafe teslimi aynı raftaki poğaçaları kullanır. Kasiyerin veya fırıncının servise ayırdığı ürün rafta görünür ve dış işe verilemez. Sipariş iptal edilirse ürünler rafta kalır ve erişim açıksa normal menüde satılabilir.
 
 **Nakit biterse** kabul edilmiş siparişin 6 poğaçasını dükkânı açmadan teslim ederek 66 alabilirsiniz. İptalden sonra yarım tepsiyi ek malzeme harcamadan pişirip rafa koyabilirsiniz. Normal satış erişiminiz varsa yalnızca poğaça stoğuyla da uygun menüyü seçip açabilirsiniz. Normal üretime para kalmadıysa ve hazır bir toplu teslim yoksa depodaki işçilik siparişi mevcut koşullarla açılır.
 
 ## Kayıt geçişi
+
+**1.0.0-rc2 şema 9 kullanır.** Şema 8’den geçerken gün, kasa, üretim, müşteri sırası, görünüm, kafe işi ve ustalık korunur. Kafenin mevcut durumu günlük dış iş hakkını belirler. Eski kapanışlara ödül yazılmaz. Yeni kayıtta görev, aşama, damgalar, hatıralar, defter, teklif, ödenen gün, kapanış nakdi ve reklam hareketleri saklanır. Haklar Apple, Apple sandbox, Play ve Play test ortamları için ayrıdır. Test sağlayıcısı yalnız yalıtılmış otomasyon senaryolarında kullanılır. Yükleme ve gün başlangıcı 1× hızdadır.
+
+Ödül ve tüketim bilgisi aynı doğrulanmış kayıt gövdesindedir. Yarım yazımda son sağlam kayıt yüklenir. Kazanım olayı cihaza ulaşmadan veya kalıcı kayıt tamamlanmadan süreç sonlanırsa önceki teklif bekleyebilir. Yerel yedeğin geri alınması ve mağaza olayının hiç gelmemesi için uçtan uca tek ödeme garantisi verilmez.
 
 1.0.0-rc1, 0.10.0 ile aynı **şema 8** kayıtlarını ve aynı dizini kullanır. Ustalığın kazanıldığı gün (henüz kazanılmadıysa 0) ve kısa tanıtımın gösterilme durumu saklanır. Kart günlük ilerlemeyi satış defterinden okur. Yeni güne geçişte günlük satış, kafe ve plan alanları sıfırlanır. Rozetin ilk kazanıldığı gün korunur. Kayıt 1× hızda açılır.
 
@@ -249,6 +281,28 @@ Normal satış ve kafe teslimi aynı raftaki poğaçaları kullanır. Ayrılmı�
 0.4.1 ve önceki sürümlerin kayıtlarında poğaça için şema 5 ile gelen alanlar da tamamlanır. Eski kayıtta gün hazırlık aşamasında olsa bile aynı menü ve talep kurallarıyla tamamlanır. Normal poğaça sayacı sıfırdan başlar. Eski kafe teslimleri normal satışa dönüştürülmez. Önceki somun ve simit satışları 150’ye ulaşmışsa sonraki hazırlıkta erişim açılır. Poğaça kendiliğinden menüye eklenmez. Yeni kayıt erişimi, tanıtımın gösterilip gösterilmediğini, ürün başına normal satışları, profili, menüyü ve kesinleşen sipariş sırasını saklar.
 
 Gün, para, tarifler, raf, stok, tezgâh ve fırın işleri, profil, müşteri planı ve kuyruk, kasiyer seçimi ve ücreti, devam eden servis, toplu sipariş ve ayarlar korunur. Devam eden standart pişirme kendi kalan süresiyle sürer. Yeni kayıtta fırın sahipliği ve açılış bildirimi saklanır. Yükleme fırının görünümünü geri getirir, pişirmeyi yeniden başlatmaz. Uygulama kapalıyken üretim ilerlemez.
+
+## 1.0.0-rc2 doğrulaması
+
+[Yayın kontrol notu](docs/release-rc2.md) Apple taslağını, konsol engellerini ve TestFlight adımlarını özetler. Aşağıdaki yerel bağlantılar `artifacts` dizinindeki kanıtları açar. Bu dizin sürüm kontrolüne ve oyun paketlerine dahil edilmez.
+
+| Kontrol | Sonuç ve kapsam |
+|---|---|
+| [Simülasyon](artifacts/logic-rc2.log) | 611/611. Normal komutlarla 300 nakitli hazırlığa ulaşıldı. 15 görev, 3 hatıra, 6 ücretsiz defter hedefi, tek dış iş, aşamalar, rezervasyon, süre sonu, yükleme ve şema 8 geçişi. Katalog değişmedi. Ulaşılabilirlik büyük raf, geliştirilmiş fırın ve kasiyerle doğrulandı. |
+| [Mağaza ve kartlar](artifacts/commerce-rc2.log) | 754/754. Test sağlayıcısıyla iki ürün, iptal, bekleme, geri çekme, bozuk bağlantı, geç ve yinelenen olaylar, dar/geniş TR/EN düzenleri, banner alanı ve bağımsız duraklatmalar. |
+| [Kısa yolculuk](artifacts/journey-rc2.log) | 123/123. [40,25 sn oyun kaydı](artifacts/Firin-1.0.0-rc2-oynanis.mp4) gerçek Godot görüntüsüdür. Ayrı kayıtta hızlandırılmış oyun, test mağazası ve reklam olayları kullanıldı. F1, paket, S1, kapanış, ödül, banner kaldırma, yeniden başlatma ve geri yükleme tamamlandı. Test fiyatları yalnız bu koşuda kullanıldı. |
+| [Kayıt kesintisi](artifacts/recovery-rc2.log) | 20/20. Ayrı süreçlerde önceki ve yeni kayıt, başarısız yazma, geçici dosya, bozuk içerik ve yedek denendi. Teklif ve nakit aynı kuşaktan okundu. |
+| [Windows](artifacts/windows-rc2.log) | EXE iki kez açıldı. RC1 gün 16 kaydı ayrı dizinde şema 9’a geçti. Yarım poğaça hazırlığı, Mavi Çini, rozet ve stok korundu. [Paket içerikleri ve SHA-256](artifacts/packages-rc2.log) denetlendi. |
+| [Android](artifacts/android-rc2.log) | Aynı imzalı RC1 üzerine güncelleme, sıfır baytlık test dosyasından yedeğe dönüş, UMP, 2268×162 uyarlanabilir Google demo banner, ödüllü test reklamı, erken kapatma ve 2× arka plan senaryosu denendi. İlk RC2 derlemelerinde görülen kart yenileme hataları düzeltildi. Son APK’da kazanım sonrası tam ekran kapanmadan süreç durduruldu. Yeniden açılışta 390 kasa, 366 kapanış ve tüketilmiş teklif korundu. Play Billing çağrıları yapıldı. Gerçek ürün ve lisans testi bekliyor. |
+| [Performans](artifacts/performance-rc2.log) | Pixel 8 API 36 x86-64 emülatörü, 2400×1080, son debug APK, aynı 15. gün 1× üç ürünlü Yoğun vardiya. 100 sunum sonrası [2.142 kare aralığı](artifacts/frames-rc2.csv), 36,008 sn, 59,49 FPS. RC1’de 58,96 FPS. p95 20,67’den 23,76 ms’ye yükseldi. p99 31,94’ten 29,29 ms’ye, 33,33 ms üzeri kare sayısı 15’ten 10’a indi. Tek örnekte p95 daha kötü, ortalama ve p99 daha iyi. |
+
+Normal üç ürün + kafe kontrolünde 228 gelir, 102 ürün maliyeti, 12 işletme ve 18 kasiyer gideriyle 96 kâr ve **300 → 396** kasa doğrulandı. Yoğun örnekte 282 gelir, 126 ürün maliyeti, 174 malzeme alımı, 12 işletme, 18 kasiyer ve 12 tanıtım gideriyle **114 kâr**, **300 → 366** kasa ve 4+4+4 devir doğrulandı. Sonraki +24 ile [güncel kasa 390](artifacts/screens/rc2-366-390.png) oldu. RC1’in farklı başlangıçlı 528 kapanışı ayrı bir yolculuktur.
+
+[Windows mağazası](artifacts/screens/rc2-store-windows.png) · [Ücretsiz](artifacts/screens/rc2-catalog-F.png) · [Okul](artifacts/screens/rc2-catalog-S.png) · [Atölye](artifacts/screens/rc2-catalog-W.png) · [Buluşma](artifacts/screens/rc2-catalog-G.png) · [Aşamalı plan](artifacts/screens/rc2-plan-order.png) · [Maliyetler](artifacts/screens/rc2-costs.png) · [Hatıralar](artifacts/screens/rc2-memories.png) · [Zil](artifacts/screens/rc2-keepsake-S.png) · [Kupa](artifacts/screens/rc2-keepsake-W.png) · [Fener](artifacts/screens/rc2-keepsake-G.png) · [Defter](artifacts/screens/rc2-journal.png)
+
+[Android banner](artifacts/screens/rc2-android-banner.png) · [Reklamsız oyun alanı](artifacts/screens/rc2-android-no-banner.png) · [Ödül](artifacts/screens/rc2-android-reward.png) · [Google test reklamı](artifacts/screens/rc2-android-google-test.png) · [Android geri yükleme denemesi](artifacts/screens/rc2-android-restore.png) · [Test sağlayıcısıyla geri yükleme](artifacts/screens/rc2-restore-mock.png)
+
+Gerçek oyuncu kaydı ve yedeğinin içerik özetleri değişmedi. Fiziksel ARM64 cihaz, insan oyuncu, StoreKit sandbox ve başarılı Play satın alma testi yapılmadı. iOS arşivi ve TestFlight kurulumu yok.
 
 ## 1.0.0-rc1 durumu
 

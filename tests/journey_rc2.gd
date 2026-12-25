@@ -53,8 +53,11 @@ func movie():
 	caption = h.txt("  OTOMATİK TEST   •   Hızlandırılmış oyun   •   Mağaza ve reklam olayları simüle edildi  ",17,h.LIGHT)
 	var bg = h.panel(h.TEAL,10,8,3)
 	bg.add_child(caption)
-	root.add_child(bg)
-	bg.position = Vector2(8,0)
+	var overlay := CanvasLayer.new()
+	overlay.layer = 10
+	root.add_child(overlay)
+	overlay.add_child(bg)
+	bg.position = Vector2(8,682)
 	initial = Career.career(true).snapshot()
 	await reset_day()
 	await providers()
@@ -140,7 +143,7 @@ func movie():
 	await take("restore-mock")
 	expect(c.status=="success" and c.owned(P) and c.owned(R) and sim.s.cash==cash+12,"restore")
 	print("F1 to mock purchase to S1 to closing to reward to banner removal to restart to restore: ",sim.s.stamps, " coins ",sim.s.cash)
-	bg.queue_free()
+	overlay.queue_free()
 
 func catalog():
 	await escape()
