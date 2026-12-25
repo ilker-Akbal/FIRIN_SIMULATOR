@@ -79,7 +79,7 @@ func capture(name: String, modal: String):
 	if OS.has_feature("ios") and modal == "market":
 		var key := "native-"+name
 		marker(key,"ready")
-		var deadline := Time.get_ticks_msec()+35000
+		var deadline := Time.get_ticks_msec()+100000
 		while not FileAccess.file_exists("user://ios-"+key+"-done.txt") and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		check(FileAccess.file_exists("user://ios-"+key+"-done.txt"),name+" simulator screenshot handoff")
@@ -88,6 +88,7 @@ func run():
 	game = get_tree().current_scene
 	if not is_instance_valid(game): return
 	log_file = FileAccess.open("user://ios-checks.txt",FileAccess.WRITE)
+	note("Startup loaded=%s singleton=%s renderer=%s" % [game.loaded,Engine.has_singleton("FirinStore"),RenderingServer.get_current_rendering_method()])
 	# Startup has already selected the real platform bridge. Redirect all QA saves.
 	game.testing = true
 	game.sounds.enabled = false
@@ -100,7 +101,12 @@ func run():
 		check(game.commerce.bridge != null,"FirinStore singleton")
 	else:
 		note("Desktop script check only, no iOS bridge")
+	# Don't perform hundreds of synchronous disk writes while building the
+	# temporary starting position on the simulator's main thread.
+	sim.changed.disconnect(game.save_game)
 	career()
+	sim.changed.connect(game.save_game)
+	note("Day 15 ready")
 	var baseline: Dictionary = sim.snapshot()
 	await native_screens()
 	check(sim.restore(baseline),"return to day 15")
@@ -142,6 +148,7 @@ func native_screens():
 	for item in ["loaf","simit","pogaca"]: cook(item)
 	h.flash = 0
 	game.sync(0)
+	note("First frame requested")
 	await settle()
 	var size := get_viewport().get_visible_rect().size
 	check(size.x > size.y,"landscape %s safe %s" % [size,h.area])
@@ -157,7 +164,7 @@ func native_screens():
 		h.show_card("pause")
 		h.visit("market")
 		var c = game.commerce
-		var deadline := Time.get_ticks_msec()+10000
+		var deadline := Time.get_ticks_msec()+35000
 		while c.bridge != null and (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		note("Store %s environment=%s prices=%s product_status=%s querying=%s" % [lang,c.environment,c.prices.keys(),c.product_status,c.querying])
@@ -211,7 +218,7 @@ func free_order():
 	if OS.has_feature("ios"):
 		lifecycle_started = true
 		marker("background-ready","ready")
-		var deadline := Time.get_ticks_msec()+35000
+		var deadline := Time.get_ticks_msec()+110000
 		while not resumed and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		lifecycle_started = false

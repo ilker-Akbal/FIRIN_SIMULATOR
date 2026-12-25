@@ -173,7 +173,8 @@ elif [[ "$1" == simulate ]]; then
         run_godot --import
         run_godot --export-pack iOS "$temp/simulator/QA.pck"
     fi
-    python3 "$native/simulator.py" "$app" "$output" "$temp/simulator/QA.pck"
+    test -s "$temp/simulator/QA.pck"
+    ditto -c -k --keepParent "$app" "$temp/simulator/Firin.app.zip"
 else
     exit 2
 fi

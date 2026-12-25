@@ -17,16 +17,17 @@ def sim(*args, timeout=120):
     return subprocess.check_output(["xcrun", "simctl", *map(str, args)], timeout=timeout, text=True).strip()
 
 
-def launch(device):
-    process = sim("launch", device, BUNDLE)
+def launch(device, log=None):
+    flags = [] if log is None else [f"--stdout={log}.out", f"--stderr={log}.err"]
+    process = sim("launch", *flags, device, BUNDLE)
     print(process, flush=True)
     return process
 
 
 def check_qa(device, size):
-    process = launch(device)
+    process = launch(device, QA.parent / "audit")
     data = Path(sim("get_app_container", device, BUNDLE, "data"))
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + 820
     backgrounded = False
     try:
         while time.monotonic() < deadline:
@@ -64,16 +65,28 @@ def run(size, name, runtime):
     try:
         print(size, name, runtime, flush=True)
         sim("boot", device)
-        sim("bootstatus", device, "-b", timeout=210)
+        sim("bootstatus", device, "-b", timeout=600)
         sim("install", device, APP)
-        launch(device)
-        time.sleep(10)
-        sim("io", device, "screenshot", OUT / f"{size}-launch.png")
+        launch(device, QA.parent / "game")
+        shot = OUT / f"{size}-launch.png"
+        # Cold simulator startup can still be showing the flat splash screen.
+        # Keep the actual full-resolution image for manual inspection.
+        deadline = time.monotonic() + 160
+        while time.monotonic() < deadline:
+            time.sleep(15)
+            sim("io", device, "screenshot", shot)
+            if shot.stat().st_size > 200000:
+                break
         sim("terminate", device, BUNDLE)
         sim("uninstall", device, BUNDLE)
         sim("install", device, QA_APP)
         check_qa(device, size)
     finally:
+        for path in QA.parent.glob("*.*"):
+            if path.suffix in (".err", ".out"):
+                for line in path.read_text(errors="replace").splitlines():
+                    if "SCRIPT ERROR:" in line or "ERROR:" in line or "Godot Engine v" in line:
+                        print(line[:220], flush=True)
         sim("shutdown", device)
 
 
@@ -88,6 +101,8 @@ runtime = next(item["identifier"] for item in reversed(runtimes)
 types = json.loads(sim("list", "devicetypes", "--json"))["devicetypes"]
 failed = []
 for size, model in [("iphone", "iPhone 17 Pro Max"), ("ipad", "iPad Pro 13-inch (M5)")]:
+    if len(sys.argv) > 4 and sys.argv[4] != size:
+        continue
     try:
         run(size, next(item["identifier"] for item in types if item["name"] == model), runtime)
     except Exception as exc:

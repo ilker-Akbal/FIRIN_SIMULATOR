@@ -29,6 +29,8 @@ jobs:
     # Godot 4.7.2 ships an x86_64-only iOS Simulator library.
     runs-on: ${{ inputs.mode == 'unsigned' && inputs.simulator && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 45
+    outputs:
+      sim_artifact: ${{ steps.sim_package.outputs.artifact-id }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       MODE: ${{ inputs.mode }}
@@ -63,17 +65,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
-      - name: iOS Simulator launch and isolated QA
+      - name: Build simulator app and separate QA pack
         if: inputs.mode == 'unsigned' && inputs.simulator
         run: bash native/ios/build.sh simulate
-      - name: Retain simulator evidence
-        if: always() && inputs.mode == 'unsigned' && inputs.simulator
+      - name: Transfer unsigned simulator files to isolated device jobs
+        id: sim_package
+        if: inputs.mode == 'unsigned' && inputs.simulator
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ios-simulator-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/firin-ios/output/captures/
-          if-no-files-found: warn
-          retention-days: 14
+          name: simulator-input-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/firin-ios/simulator/Firin.app.zip
+            ${{ runner.temp }}/firin-ios/simulator/QA.pck
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
       - name: Upload this exact IPA to App Store Connect for TestFlight processing
         if: inputs.mode == 'testflight' && inputs.test_ads_verified
         env:
@@ -90,3 +96,40 @@ jobs:
           unset ASC_KEY_BASE64
           xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/firin-ios/output/Firin.ipa" \
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+  simulator:
+    needs: build
+    if: inputs.mode == 'unsigned' && inputs.simulator
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
+    runs-on: macos-15-intel
+    timeout-minutes: 32
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          artifact-ids: ${{ needs.build.outputs.sim_artifact }}
+          path: ${{ runner.temp }}/sim
+          merge-multiple: true
+      - name: Clean launch and QA on ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sim"
+          ditto -x -k Firin.app.zip .
+          mkdir qa
+          cp QA.pck qa/
+          python3 "$GITHUB_WORKSPACE/native/ios/simulator.py" "$PWD/Firin.app" "$PWD" "$PWD/qa/QA.pck" "${{ matrix.device }}"
+      - name: Retain simulator evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-simulator-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sim/captures/
+          if-no-files-found: warn
+          retention-days: 14
