@@ -116,9 +116,7 @@ jobs:
       fail-fast: false
       matrix:
         device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","probe"]' || inputs.target == 'devices' && '["iphone","ipad"]' || format('["{0}"]', inputs.target)) }}
-    # Xcode 26.3 includes universal simulator runtimes. Run the same
-    # x86_64 app under Rosetta on the standard Apple silicon host.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 48
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer

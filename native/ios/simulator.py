@@ -259,6 +259,19 @@ def run(name, runtime, attempt):
         best_effort(sim, "delete", device)
 
 
+# The hosted Simulator rasterizes GLES fragment shaders on the CPU
+# (GLRendererFloat). Keep native UI resolution, safe areas, camera and
+# scene geometry intact. Only this disposable simulator copy sees the
+# lower-cost 3D pass. Both game packs remain byte-for-byte unchanged.
+(APP / "override.cfg").write_text("""[rendering]
+anti_aliasing/quality/msaa_3d=0
+scaling_3d/scale=0.25
+shading/overrides/force_vertex_shading=true
+lights_and_shadows/directional_shadow/size=128
+lights_and_shadows/directional_shadow/size.mobile=128
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=0
+""")
+note("Simulator-only software GLES override, quarter-scale 3D, native HUD")
 subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 QA_APP = QA.parent / "Firin.app"
 shutil.copytree(APP, QA_APP)
