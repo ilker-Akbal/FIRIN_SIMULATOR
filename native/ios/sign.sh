@@ -45,12 +45,17 @@ if ! security import "$temp/app.p12" -k "$keychain" -P "$IOS_P12_PASSWORD" -T /u
     }
     echo "PKCS#12 verified. Importing the same identity in Keychain-compatible format."
     export importpass="$(openssl rand -hex 32)"
-    "$ssl" pkcs12 -in "$temp/app.p12" -passin env:IOS_P12_PASSWORD -noenc |
-        "$ssl" pkcs12 -export -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+    # Read the public certificate separately. OpenSSL cannot rewind a
+    # pipe to find the certificate after consuming the private key.
+    "$ssl" pkcs12 -in "$temp/app.p12" -passin env:IOS_P12_PASSWORD -nokeys -out "$temp/certificates.pem"
+    "$ssl" pkcs12 -in "$temp/app.p12" -passin env:IOS_P12_PASSWORD -passout env:importpass \
+        -nocerts -aes256 -out "$temp/import.pem"
+    "$ssl" pkcs12 -export -inkey "$temp/import.pem" -in "$temp/certificates.pem" -passin env:importpass \
+        -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
         -passout env:importpass -out "$temp/keychain.p12"
     security import "$temp/keychain.p12" -k "$keychain" -P "$importpass" -T /usr/bin/codesign >/dev/null
     unset importpass
-    rm -f "$temp/keychain.p12"
+    rm -f "$temp/keychain.p12" "$temp/certificates.pem" "$temp/import.pem"
 fi
 rm -f "$temp/app.p12"
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keypass" "$keychain" >/dev/null
