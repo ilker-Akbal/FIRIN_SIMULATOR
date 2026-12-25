@@ -347,14 +347,25 @@ if SIZE in ("cancel", "restore"):
         action = "buy" if SIZE == "cancel" else "restore"
         config.write(f'\n[firin_qa]\ndialog="{action}"\n')
 subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
-runtimes = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
+def inventory(kind):
+    # CoreSimulator may still be starting before any device exists.
+    for attempt in range(2):
+        try:
+            return json.loads(sim("list", kind, "--json", timeout=180))[kind]
+        except subprocess.TimeoutExpired:
+            if attempt:
+                raise
+            note(f"retry CoreSimulator {kind} discovery before device creation")
+
+
+runtimes = inventory("runtimes")
 note("Simulator host " + platform.machine())
 if platform.machine() == "arm64":
     subprocess.run(["arch", "-x86_64", "/usr/bin/true"], check=True)
 runtime = next(item["identifier"] for item in reversed(runtimes)
                if item["isAvailable"] and item["name"].startswith("iOS 26.")
                and "x86_64" in item.get("supportedArchitectures", ["x86_64"]))
-types = json.loads(sim("list", "devicetypes", "--json"))["devicetypes"]
+types = inventory("devicetypes")
 model = next(item["identifier"] for item in types if item["name"] == MODELS[SIZE])
 try:
     run(model, runtime, 1)
