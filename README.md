@@ -39,7 +39,9 @@ Set-Location -LiteralPath 'C:\Dev\FIRIN_SIMULATOR'
 
 İkinci günün hazırlığından itibaren **Satış rafı → Üretim planı** yoluyla kalan ihtiyacı görebilirsiniz. Bu ayrıntı hazırlıkta ve açık vardiyada isteğe bağlıdır. Tepsiyi doğrudan rafa koyabilir veya rafı eskisi gibi geliştirebilirsiniz. **Rafa dön**, çarpı veya geri tuşu raf kartına döner. İki kart arasında oyun saati durur. Rafı kapatınca başka bir duraklatma nedeni yoksa seçili 1× veya 2× hızla devam edersiniz.
 
-Her ürün ayrı hesaplanır. Menüdeki ürünler, kabul edilmiş kafe siparişinin poğaçaları ve menü dışındaki mevcut stok veya üretim gösterilir.
+Her ürün ayrı hesaplanır. Menüdeki ürünler, kabul edilmiş dış iş, menü dışındaki mevcut stok ve üretim gösterilir.
+
+- **Mahalle** işi kabul edilince bekleyen aşamalardaki ürünler toplanır. Üstte sıradaki teslimat görünür. Servisteki ürünü dış işe veremezsiniz. Teslim, iptal ve süre sonunda kalan ihtiyaç yeniden hesaplanır.
 
 - **Kalan sipariş** hazırlıkta o anki menü, profil ve Normal / Yoğun gün önizlemesini kullanır. Vardiyada henüz gelmeyenler ile kuyruktakiler sayılır. Servisteki müşteri satış bitene kadar kuyrukta, ürünü de rafta sayılır. Satış tamamlandığında ikisi birlikte düşer. Ayrılan müşterilerin siparişleri çıkarılır.
 - **Kafe** işi kabul edildiğinde kalan poğaça siparişine 6 eklenir. Normal siparişler ve kafe aynı stoğu paylaşır. Teslimde stok ve yükümlülük birlikte azalır. İptalde stok korunur. Teklif, teslim edilmiş veya süresi dolmuş iş ek talep oluşturmaz. Poğaça menüdeyken bekleyen kafe işi varsa kasa açılışı yine engeller.
