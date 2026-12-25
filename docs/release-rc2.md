@@ -1,15 +1,15 @@
 # Günışığı Fırını · RC2 yayın kontrolü
 
-25 Aralık 2026 · Kaynak 1.0.0-rc2 · Apple 1.0.0 · Android 14
+26 Aralık 2026 · Kaynak 1.0.0-rc2 · Apple 1.0.0 · Android 14
 
-**TestFlight kurulumu henüz yok.** App Review başlatılmadı. Uygulama yayımlanmadı. [Paketler ve ölçümler](../README.md#100-rc2-doğrulaması) ayrı test kayıtlarına dayanır.
+**[TestFlight 1.0.0 (1)](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51850384529) iç testte.** Apple işleme durumu `VALID`, iç test `IN_BETA_TESTING`. App Review başlatılmadı. Uygulama yayımlanmadı. [Paketler ve ölçümler](../README.md#100-rc2-doğrulaması) ayrı test kayıtlarına dayanır.
 
 ## Apple taslağı
 
 - [Günışığı Fırını](https://appstoreconnect.apple.com/apps/6851883701/distribution/ios/version/inflight) · `com.firinsimulator.bakery` · `PREPARE_FOR_SUBMISSION` · ücretsiz · `MANUAL`. TR ve en-US açıklamaları, destek ve gizlilik adresleri kaydedildi. Geliştirici sitesi bağlantısı için her dilin destek sayfası pazarlama URL’si olarak da kullanıldı. Yayımlanmış geliştirici sayfaları ve [app-ads.txt](https://ilker-akbal.github.io/app-ads.txt) HTTP 200 döndürdü.
-- [İki Non-Consumable](https://appstoreconnect.apple.com/apps/6851883701/distribution/iaps) için yerelleştirmeler, inceleme notları ve ABD baz fiyatları doğrulandı. Mevcut 6851885257 için 1,99 USD, oluşturulan 6851900716 için 3,99 USD. İkisi de `MISSING_METADATA`. İnceleme görselleri ve telefon/tablet mağaza görüntüleri iOS derlemesini bekliyor. Test sağlayıcısının resimleri yüklenmedi.
-- [Firin - Personal QA](https://appstoreconnect.apple.com/teams/3fdf1fac-2adf-4d3c-95a1-9ff86fb620f3/apps/6851883701/testflight/groups/6574b0a3-78cf-4d02-9f4e-f8df3c459323) iç grubunda yalnız hesap sahibi var. Otomatik dağıtım kapalı, uygulamada ve grupta 0 build var. TR/EN deneme yönergeleri beta uygulama açıklamalarına yazıldı. Bir build’e özel test notları ve kurulum daveti henüz doğrulanamaz.
-- Doğru ekip ve Bundle ID için mevcut dağıtım sertifikasıyla yeni App Store profili oluşturuldu. Profil etkin. Diğer uygulamaların profilleri ve sertifikaları değiştirilmedi. İmza malzemesi depoya konmadı. Çalıştırıcı engeli sürerken özel anahtarlar GitHub’a aktarılmadı. [Son macOS denemesi](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51691565091) GitHub hesap ödemesi veya harcama sınırı nedeniyle başlatılamadı. [İmzalama ve CI değişkenleri](ios.md) macOS çalıştırıcısında doğrulanmayı bekliyor.
+- [İki kalıcı ürün](https://appstoreconnect.apple.com/apps/6851883701/distribution/iaps) için yerelleştirmeler, inceleme notları ve ABD baz fiyatları doğrulandı. iPad’de StoreKit, Banner Reklamlarını Kaldır için 1,99 USD, Mahalle Siparişleri için 3,99 USD döndürdü. Eksik alan iki üründe de inceleme görüntüsüydü. [iPad çalışmasında](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51831055461/job/160239739458) test sağlayıcısı bağlanmadan önce alınan 2752×2064 ürün ekranları Apple’a eklendi. İki görsel de `COMPLETE`, iki ürün de `READY_TO_SUBMIT`. Satın alma onayı ve App Review bekliyor.
+- [Firin - Personal QA](https://appstoreconnect.apple.com/teams/3fdf1fac-2adf-4d3c-95a1-9ff86fb620f3/apps/6851883701/testflight/groups/6574b0a3-78cf-4d02-9f4e-f8df3c459323) iç grubunda yalnız hesap sahibi var. Otomatik dağıtım kapalı. Yalnız 1.0.0 (1) bağlı, tek testçi için davet durumu `INVITED`. TR/EN notları build’e eklendi. Daveti kabul ederek TestFlight’tan kurulabilir. Cihazda kurulum doğrulanmadı.
+- `4WNJT722WH` takımı ve uygulama için mevcut dağıtım sertifikası ve App Store profili kullanılıyor. Diğer uygulamaların profilleri ve sertifikaları değiştirilmedi. İmza malzemesi depoya konmadı. Daha önce macOS çalıştırıcısına erişimi engelleyen ödeme uyarısı bu koşularda tekrarlanmadı.
 
 ## Bölge kontrolü
 
@@ -27,11 +27,11 @@ Hariç tutulan 33 bölgenin kodları aşağıdadır.
 - [Japonya’da](https://www.no-trouble.caa.go.jp/foreignlanguage/english/qa/advertising.html) evden çalışan bireyin adresi ve [alternatif açıklama koşulları](https://www.no-trouble.caa.go.jp/qa/advertising.html-2), [Tayvan’da](https://law.moj.gov.tw/LawClass/LawAll.aspx?PCODE=J0030086) oyun derecelendirme kaydı, [Endonezya’da](https://jdih.komdigi.go.id/index.php/produk_hukum/view/id/890/t/peraturan%2Bmenteri%2Bkomunikasi%2Bdan%2Binformatika%2Bnomor%2B2%2Btahun%2B2024) yayıncı kaydı ve [Brezilya’da](https://planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15211.htm) çocukların erişebileceği hizmetler için yerel temsilci kapsamı bu oyun özelinde doğrulanmadı.
 - Türkiye, ABD, Birleşik Krallık, İsviçre, Norveç ve İzlanda seçili. [Apple’ın gizlilik açıklaması](https://developer.apple.com/support/privacy/) yerel hukuka bağlı olarak iletişim bilgilerinin gösterilebileceğini belirtiyor. Taslakta ev adresi girilmedi. Bu kontrol tek tek tüm pazarlarda adresin gizli kalacağının hukuki güvencesini vermez.
 
-## TestFlight öncesi
+## Kişisel deneme ve kalan kontroller
 
-1. Mac veya özel depoda macOS çalıştırıcısı, [Xcode 26 ve iOS 26 SDK](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a/) ile imzasız derlemeyi ve iPhone/iPad açılışını doğrulamalı. İmzalı yükleme için güvenli CI sırları, profil ve kullanılmamış build numarası kontrol edilmeli.
-2. AdMob ve Play Console için doğrulanmış erişim yok. AdMob’da iOS 1.0.0 için [uygulama/sürüm test modu](https://support.google.com/admob/answer/17080939) veya katılan cihazların test kaydı doğrulanmadan gerçek birimli TestFlight işini başlatmayın. AdMob bağlantısı, inceleme, UMP mesajları ve AdSense bildiriminin güncel durumu doğrulanmadı. Test modunda gelir oluşmaz. Canlı reklama tıklamayın.
-3. İşlenmiş build’i yalnız kişisel gruba bağlayın. [TestFlight sandbox](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox) satın alımı, geri yükleme, F1 ve S1, banner kaldırma, erken kapatma ve kazanım sonrası tek ödül akışını [TR/EN yönergeleriyle](ios.md#kişisel-testflight-denemesi-için-metin) aynı binary üzerinde deneyin.
+1. [İmzasız derleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51822694142) Xcode 26.3 ve iOS 26.2 SDK ile tamamlandı. [iOS kontrol notu](ios.md) cihaz arşivini, simülatörleri ve test sağlayıcısını ayrı ele alıyor.
+2. AdMob’da iOS 1.0.0 için [uygulama/sürüm test modu](https://support.google.com/admob/answer/17080939) açık. Kullanıcının 25 Aralık 2026 tarihli ekran görüntüsü ayarı doğruluyor. Avrupa ve ABD için uygulamaya bağlı yayımlanmış UMP mesajı yok. Gerçek birimlerin test trafiği ve ödül akışı fiziksel cihazda kontrol edilmeli. Canlı reklama tıklamayın.
+3. [TestFlight sandbox](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox) satın alımı, geri yükleme, F1 ve S1, banner kaldırma, erken kapatma ve kazanım sonrası tek ödül akışını [TR/EN yönergeleriyle](ios.md#kişisel-testflight-denemesi-için-metin) aynı binary üzerinde deneyin.
 4. Android’de [Play ürünleri ve doğrulama anahtarı](android.md), test hattı, lisans hesabı, gerçek fiyatlar, başarılı satın alma ve geri yükleme bekliyor. Üretim imzası ya da AAB teslim edilmedi. Android debug paketi Google demo reklamlarıyla çalışır.
 
 ## Manuel yayın öncesi

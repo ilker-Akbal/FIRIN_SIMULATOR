@@ -112,7 +112,7 @@ Manuel servis, kasiyer, hız, fırın türü, önceki günden kalan ürünler ve
 | Android debug | `C:\Dev\FIRIN_SIMULATOR\artifacts\builds\Firin-1.0.0-rc2-debug.apk` |
 | Android hedefi | ARM64 ve x86-64, paket `com.firinsimulator.bakery`, versionCode 14, minimum API 24, hedef API 36 |
 | Araçlar | JDK 17.0.21, Android SDK Build Tools 36.1.0, imza v2/v3 doğrulandı |
-| iOS | ARM64, iPhone ve iPad için kaynak ve [özel depoda macOS derleme iş akışı](.github/workflows/ios.yml). Henüz yüklenebilir bir TestFlight derlemesi yok. |
+| iOS | [TestFlight 1.0.0 (1)](docs/ios.md) · ARM64 · yalnız Firin - Personal QA. Apple `VALID` ve `IN_BETA_TESTING` bildirdi. Hesap sahibinin daveti `INVITED`. |
 
 Android’de USB hata ayıklaması açık, yetkilendirilmiş bir test cihazına kurmak için proje kökünden çalıştırın.
 
@@ -242,7 +242,7 @@ Bannerlar sadece ikinci günden itibaren mağaza ve raporda ayrılan alana yükl
 
 İkinci günden itibaren normal satışla kapanan her uygun oyun günü, bekleyen başka teklif yoksa satış adedi kadar, en fazla **24** para teklif eder. Kaynak gün ve tutar kalıcıdır. Yeni kapanışlar teklifi değiştirmez. Ödeme yalnızca ilgili denemenin SDK kazanım olayıyla yapılır. Kapanış nakdi ve kâr sabit kalır. Sonraki gün alınırsa kaynağıyla birlikte maliyet ve kâr kartında ayrı nakit hareketi görünür. Reklam geliri, mahalle teslimatı ve mağaza hakları normal satış sayacını artırmaz. Mahalle geliri ve ürün maliyeti faaliyet kârına girer.
 
-[Android derlemesi ve lisanslar](docs/android.md) Godot 4.7.2 eklentisiyle Play Billing 9.2.1, Google Mobile Ads Legacy 25.6.0 ve UMP 4.0.0 kullanır. [iOS kaynağı ve macOS iş akışı](docs/ios.md) StoreKit 2, Google Mobile Ads 13.13.0 ve UMP 3.1.0 kullanacak şekilde ayarlandı. Apple pazarlama sürümü 1.0.0, cihaz hedefi iOS 15, derleme hedefi Xcode 26 ve iOS 26 SDK’dır. iOS için native derleme doğrulaması bekliyor.
+[Android derlemesi ve lisanslar](docs/android.md) Godot 4.7.2 eklentisiyle Play Billing 9.2.1, Google Mobile Ads Legacy 25.6.0 ve UMP 4.0.0 kullanır. [iOS kaynağı ve macOS iş akışı](docs/ios.md) StoreKit 2, Google Mobile Ads 13.13.0 ve UMP 3.1.0 ile derlendi. Apple pazarlama sürümü 1.0.0, en düşük cihaz sürümü iOS 15. İmzasız arşiv Xcode 26.3 ve iOS 26.2 SDK ile üretildi.
 
 [TR destek](https://ilker-akbal.github.io/firin/tr/support/) · [TR gizlilik](https://ilker-akbal.github.io/firin/tr/privacy/) · [EN support](https://ilker-akbal.github.io/firin/en/support/) · [EN privacy](https://ilker-akbal.github.io/firin/en/privacy/)
 
@@ -288,6 +288,8 @@ Gün, para, tarifler, raf, stok, tezgâh ve fırın işleri, profil, müşteri p
 
 [Yayın kontrol notu](docs/release-rc2.md) Apple taslağını, konsol engellerini ve TestFlight adımlarını özetler. Aşağıdaki yerel bağlantılar `artifacts` dizinindeki kanıtları açar. Bu dizin sürüm kontrolüne ve oyun paketlerine dahil edilmez.
 
+Önceki ölçümlerde 611 simülasyon kontrolü `385133c` kaynaklarına, 754 mağaza, 123 kısa yolculuk ve 20 kayıt kontrolü `b51d0d2` içinde kaydedilen RC2 oyun ve test koduna aittir. `ecf5b51` yalnız belgeleri değiştirdi. Bu iOS çalışmasında Windows ve Android serileri tekrarlanmadı.
+
 | Kontrol | Sonuç ve kapsam |
 |---|---|
 | [Simülasyon](artifacts/logic-rc2.log) | 611/611. Normal komutlarla 300 nakitli hazırlığa ulaşıldı. 15 görev, 3 hatıra, 6 ücretsiz defter hedefi, tek dış iş, aşamalar, rezervasyon, süre sonu, yükleme ve şema 8 geçişi. Katalog değişmedi. Ulaşılabilirlik büyük raf, geliştirilmiş fırın ve kasiyerle doğrulandı. |
@@ -295,6 +297,7 @@ Gün, para, tarifler, raf, stok, tezgâh ve fırın işleri, profil, müşteri p
 | [Kısa yolculuk](artifacts/journey-rc2.log) | 123/123. [40,25 sn oyun kaydı](artifacts/Firin-1.0.0-rc2-oynanis.mp4) gerçek Godot görüntüsüdür. Ayrı kayıtta hızlandırılmış oyun, test mağazası ve reklam olayları kullanıldı. F1, paket, S1, kapanış, ödül, banner kaldırma, yeniden başlatma ve geri yükleme tamamlandı. Test fiyatları yalnız bu koşuda kullanıldı. |
 | [Kayıt kesintisi](artifacts/recovery-rc2.log) | 20/20. Ayrı süreçlerde önceki ve yeni kayıt, başarısız yazma, geçici dosya, bozuk içerik ve yedek denendi. Teklif ve nakit aynı kuşaktan okundu. |
 | [Windows](artifacts/windows-rc2.log) | EXE iki kez açıldı. RC1 gün 16 kaydı ayrı dizinde şema 9’a geçti. Yarım poğaça hazırlığı, Mavi Çini, rozet ve stok korundu. [Paket içerikleri ve SHA-256](artifacts/packages-rc2.log) denetlendi. |
+| [iPhone](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51836219802) ve [iPad](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51833511368) | iOS 26.2 simülatörlerinde ayrı ayrı 68/68. Hesapsız ilk gün, TR/EN, güvenli alanlar, StoreKit fiyatları, UMP yanıtı, arka plandan dönüş, F1 ve kayıt denetlendi. S1 erişimi, bekleyen işlem, geri yüklenen haklar ve ödül test sağlayıcısıyla sınandı. [Ayrıntılar](docs/ios.md) |
 | [Android](artifacts/android-rc2.log) | Aynı imzalı RC1 üzerine güncelleme, sıfır baytlık test dosyasından yedeğe dönüş, UMP, 2268×162 uyarlanabilir Google demo banner, ödüllü test reklamı, erken kapatma ve 2× arka plan senaryosu denendi. İlk RC2 derlemelerinde görülen kart yenileme hataları düzeltildi. Son APK’da kazanım sonrası tam ekran kapanmadan süreç durduruldu. Yeniden açılışta 390 kasa, 366 kapanış ve tüketilmiş teklif korundu. Play Billing çağrıları yapıldı. Gerçek ürün ve lisans testi bekliyor. |
 | [Performans](artifacts/performance-rc2.log) | Pixel 8 API 36 x86-64 emülatörü, 2400×1080, son debug APK, aynı 15. gün 1× üç ürünlü Yoğun vardiya. 100 sunum sonrası [2.142 kare aralığı](artifacts/frames-rc2.csv), 36,008 sn, 59,49 FPS. RC1’de 58,96 FPS. p95 20,67’den 23,76 ms’ye yükseldi. p99 31,94’ten 29,29 ms’ye, 33,33 ms üzeri kare sayısı 15’ten 10’a indi. Tek örnekte p95 daha kötü, ortalama ve p99 daha iyi. |
 
@@ -302,9 +305,11 @@ Normal üç ürün + kafe kontrolünde 228 gelir, 102 ürün maliyeti, 12 işlet
 
 [Windows mağazası](artifacts/screens/rc2-store-windows.png) · [Ücretsiz](artifacts/screens/rc2-catalog-F.png) · [Okul](artifacts/screens/rc2-catalog-S.png) · [Atölye](artifacts/screens/rc2-catalog-W.png) · [Buluşma](artifacts/screens/rc2-catalog-G.png) · [Aşamalı plan](artifacts/screens/rc2-plan-order.png) · [Maliyetler](artifacts/screens/rc2-costs.png) · [Hatıralar](artifacts/screens/rc2-memories.png) · [Zil](artifacts/screens/rc2-keepsake-S.png) · [Kupa](artifacts/screens/rc2-keepsake-W.png) · [Fener](artifacts/screens/rc2-keepsake-G.png) · [Defter](artifacts/screens/rc2-journal.png)
 
+[iPhone açılışı](artifacts/ios/51836219802/ios-simulator-iphone-51836219802-1/iphone-launch.png) · [iPhone kontrolleri](artifacts/ios/51836219802/ios-simulator-iphone-51836219802-1/iphone-ios-checks.txt) · [iPad kontrolleri](artifacts/ios/51833511368/ios-simulator-ipad-51833511368-1/ipad-ios-checks.txt) · [iPad demo bannerı](artifacts/ios/51831055461/ios-simulator-ipad-51831055461-1/ipad-ios-native-en-store.png) · [StoreKit satın alma iptali](artifacts/ios/51835310772/ios-simulator-cancel-51835310772-1/cancel-ios-after-buy.png) · [StoreKit geri yükleme iptali](artifacts/ios/51846585886/ios-simulator-restore-51846585886-1/restore-ios-checks.txt)
+
 [Android banner](artifacts/screens/rc2-android-banner.png) · [Reklamsız oyun alanı](artifacts/screens/rc2-android-no-banner.png) · [Ödül](artifacts/screens/rc2-android-reward.png) · [Google test reklamı](artifacts/screens/rc2-android-google-test.png) · [Android geri yükleme denemesi](artifacts/screens/rc2-android-restore.png) · [Test sağlayıcısıyla geri yükleme](artifacts/screens/rc2-restore-mock.png)
 
-Gerçek oyuncu kaydı ve yedeğinin içerik özetleri değişmedi. Fiziksel ARM64 cihaz, insan oyuncu, StoreKit sandbox ve başarılı Play satın alma testi yapılmadı. iOS arşivi ve TestFlight kurulumu yok.
+Gerçek oyuncu kaydı ve yedeğinin içerik özetleri değişmedi. Fiziksel ARM64 cihaz, insan oyuncu ve başarılı Play satın alma testi yapılmadı. [İmzalı IPA](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51850384529) Apple’a yüklendi. [Kişisel test erişimi](artifacts/ios/rc2-apple-status.txt) açıldı. Fiziksel kurulum, başarılı sandbox satın alması ve gerçek reklam birimlerinin test trafiği ayrıca doğrulanmalı.
 
 ## 1.0.0-rc1 durumu
 
