@@ -158,14 +158,15 @@ func native_cancellations():
 	h.show_card("pause")
 	h.visit("market")
 	var c = game.commerce
-	var deadline := Time.get_ticks_msec()+90000
+	var deadline := Time.get_ticks_msec()+145000
 	while (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
-	var fresh: bool = c.environment == "" and c.prices.has(PACK) and not c.overlay and h.buttons.has(PACK)
-	check(fresh,"StoreKit product available before first purchase")
+	var action: String = ProjectSettings.get_setting("firin_qa/dialog")
+	var fresh: bool = c.environment == "" and not c.overlay and h.buttons.has("restore")
+	if action == "buy": fresh = fresh and c.prices.has(PACK) and h.buttons.has(PACK)
+	check(fresh,"StoreKit action available before first purchase")
 	if not fresh: return
 	await capture("before-cancel","market")
-	var action: String = ProjectSettings.get_setting("firin_qa/dialog")
 	note("User action "+action)
 	press(PACK if action == "buy" else "restore")
 	check(c.activity == action,action+" request dispatched")

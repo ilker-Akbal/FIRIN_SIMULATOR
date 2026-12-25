@@ -256,6 +256,8 @@ def check_dialogs(device):
         driver = subprocess.Popen(["bash", script, device], stdout=stream, stderr=subprocess.STDOUT)
         previous = ""
         progress = time.monotonic()
+        sheet_time = None
+        attempts = 0
         try:
             while True:
                 path = next(data.rglob("ios-checks.txt"), None)
@@ -264,6 +266,24 @@ def check_dialogs(device):
                     progress = time.monotonic()
                     previous = report
                     note(report.splitlines()[-1])
+                    if "User action " in report and report.endswith("Native overlay=true\n"):
+                        sheet_time = progress + 12
+                    else:
+                        sheet_time = None
+                # XCUIScreen blocks during GPU initialization. Use simctl
+                # only after StoreKit begins the user-requested operation.
+                if sheet_time and time.monotonic() >= sheet_time and attempts < 4:
+                    marker = next(data.parent.glob("*/tmp/firin-dialog-driver"), None)
+                    if marker is None:
+                        raise RuntimeError("No UI test driver on the fresh simulator")
+                    image = marker.with_name("sheet.png")
+                    if not image.exists():
+                        attempts += 1
+                        temp = marker.with_name("pending.png")
+                        sim("io", device, "screenshot", temp, timeout=120)
+                        shutil.copyfile(temp, OUT / f"{SIZE}-sheet-{attempts}.png")
+                        temp.replace(image)
+                    sheet_time = time.monotonic() + 8
                 if next(data.rglob("ios-done.txt"), None) or next(data.rglob("ios-failed.txt"), None):
                     break
                 if driver.poll() is not None and driver.returncode:
@@ -271,14 +291,14 @@ def check_dialogs(device):
                 if time.monotonic() - progress > (180 if report else 480):
                     raise RuntimeError("No progress during dialog check")
                 time.sleep(0.5)
-            if driver.wait(timeout=160) or not next(data.rglob("ios-done.txt"), None):
+            if not next(data.rglob("ios-done.txt"), None) or driver.wait(timeout=160):
                 raise RuntimeError("Incomplete StoreKit dialog check")
         finally:
             if driver.poll() is None:
                 driver.terminate()
             collect(data, "dialogs")
             for line in log.read_text(errors="replace").splitlines():
-                tap = re.search(r"FirinUI tapped (?:Cancel on host [0-4]|recognized Cancel)", line)
+                tap = re.search(r"FirinUI (?:tapped (?:Cancel on host [0-4]|recognized Cancel)|unexpected orientation|text recognition unavailable|account sheet not identified)", line)
                 if tap:
                     note(tap.group())
                 elif ("error:" in line or "Error)" in line or "failed to" in line) and "@" not in line:
