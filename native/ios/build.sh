@@ -25,9 +25,19 @@ if [[ "$1" == prepare ]]; then
         [[ "$TEST_ADS_VERIFIED" == true && "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}$ ]] ||
             { echo "Confirm test traffic and an unused build number first."; exit 1; }
     fi
-    [[ "$(uname -m)" == arm64 ]]
+    if [[ "$MODE" == unsigned && "$SIMULATOR" == true ]]; then
+        [[ "$(uname -m)" == x86_64 ]]
+    else
+        [[ "$(uname -m)" == arm64 ]]
+    fi
+    test -d "$DEVELOPER_DIR"
     xcodebuild -version
-    [[ "$(xcrun --sdk iphoneos --show-sdk-version)" == 26.* ]]
+    ios_sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+    echo "iPhoneOS SDK $ios_sdk at $(xcrun --sdk iphoneos --show-sdk-path)"
+    [[ "$ios_sdk" == 26.* ]]
+    if [[ "$MODE" == unsigned && "$SIMULATOR" == true ]]; then
+        xcrun simctl list runtimes
+    fi
     mkdir -p "$game" "$xcode" "$packages" "$output"
     cd "$temp"
     base="https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable"
@@ -49,15 +59,15 @@ if [[ "$1" == prepare ]]; then
     python3 -m venv tools
     tools/bin/pip --disable-pip-version-check install 'scons==4.9.1'
     sdk="$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain"
-    scons=("$temp/tools/bin/scons" -C cpp -j4 platform=ios arch=arm64 target=template_release
+    scons=("$temp/tools/bin/scons" -C cpp -j4 platform=ios target=template_release
            build_profile="$temp/cpp/bridge.json" ios_min_version=15.0 IOS_TOOLCHAIN_PATH="$sdk")
-    "${scons[@]}" ios_simulator=no
+    "${scons[@]}" arch=arm64 ios_simulator=no
     mkdir device simulator
     cp cpp/bin/libgodot-cpp.ios.template_release.arm64.a device/libFirinStore.a
     libs=(-library "$temp/device/libFirinStore.a")
     if [[ "$MODE" == unsigned && "$SIMULATOR" == true ]]; then
-        "${scons[@]}" ios_simulator=yes
-        cp cpp/bin/libgodot-cpp.ios.template_release.arm64.simulator.a simulator/libFirinStore.a
+        "${scons[@]}" arch=x86_64 ios_simulator=yes
+        cp cpp/bin/libgodot-cpp.ios.template_release.x86_64.simulator.a simulator/libFirinStore.a
         libs+=(-library "$temp/simulator/libFirinStore.a")
     fi
     xcodebuild -create-xcframework "${libs[@]}" -output "$game/FirinStore.xcframework"
@@ -97,7 +107,17 @@ elif [[ "$1" == archive ]]; then
     test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.firinsimulator.bakery
     test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 1.0.0
     test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "${BUILD_NUMBER:-1}"
-    test -z "$(find "$app" \( -name '*.xcframework' -o -name '*.a' -o -name '*.p12' -o -name '*.p8' -o -name '*.json.bak' \) -print)"
+    test -z "$(find "$archive" \( -name '*.xcframework' -o -name '*.a' -o -iname '*.p12' -o -iname '*.p8' -o -iname '*.key' -o -iname '*.pem' -o -iname '*password*' -o -iname 'bakery.json*' -o -iname '*ios_capture*' \) -print)"
+    python3 - "$app/Firin.pck" <<'PY'
+from pathlib import Path
+import sys
+pack = Path(sys.argv[1]).read_bytes()
+if not pack.startswith(b"GDPC") or b"FirinStore" not in pack:
+    raise SystemExit("Missing native extension in the game pack")
+if any(item in pack for item in [b"ios_capture", b"res://tests/", b"bakery.json.bak", b"BEGIN PRIVATE KEY"]):
+    raise SystemExit("Unexpected test or private data in the game pack")
+print("Release game pack checked, no QA autoload or test directory")
+PY
     if [[ "$MODE" == unsigned ]]; then
         ditto -c -k --keepParent "$archive" "$output/Firin-unsigned-demo.xcarchive.zip"
     else
@@ -105,14 +125,15 @@ elif [[ "$1" == archive ]]; then
         xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$temp/ExportOptions.plist" \
             -exportPath "$temp/distribution"
         cp "$temp/distribution/Firin.ipa" "$output/Firin.ipa"
-        ditto -c -k --keepParent "$archive" "$output/Firin-signed.xcarchive.zip"
+        shasum -a 256 "$output/Firin.ipa"
     fi
 
 elif [[ "$1" == simulate ]]; then
     [[ "$MODE" == unsigned ]]
     cd "$temp"
+    xcrun lipo -info "$xcode/Firin.xcframework/ios-arm64_x86_64-simulator/libgodot.a"
     xcodebuild "${project[@]}" -onlyUsePackageVersionsFromResolvedFile -configuration Release -destination 'generic/platform=iOS Simulator' \
-        -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+        -sdk iphonesimulator ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
     app="$temp/Derived/Build/Products/Release-iphonesimulator/Firin.app"
     test -f "$app/Firin"
     if [[ -f "$root/tests/ios_capture.gd" ]]; then

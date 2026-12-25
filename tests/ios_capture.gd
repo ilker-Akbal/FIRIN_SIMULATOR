@@ -1,23 +1,121 @@
 extends Node
-## Imported only by the separate, isolated simulator UI run. No fake prices or ad events.
+## QA.pck only. The two store captures per language precede all simulated callbacks.
+const PACK := "neighborhood_orders"
+const BANNERS := "remove_banners"
+const Market := preload("res://scripts/market_cards.gd")
+
+class TestProvider extends RefCounted:
+	signal event(raw: String)
+	func request(_raw: String): pass
+
 var game
+var sim
+var h
+var errors := 0
+var log_file: FileAccess
+var ads_event := false
+var lifecycle_started := false
+var paused := false
+var resumed := false
+
+func _notification(what):
+	if not lifecycle_started: return
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		paused = true
+		note("Simulator APPLICATION_PAUSED")
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		resumed = paused
+		note("Simulator APPLICATION_RESUMED")
 
 func _ready():
 	call_deferred("run")
 
-func capture(name: String):
-	for i in 12: await get_tree().process_frame
+func note(message: String):
+	log_file.store_line(message)
+	log_file.flush()
+
+func check(ok: bool, message: String):
+	note(("PASS " if ok else "FAIL ")+message)
+	if not ok:
+		errors += 1
+		push_error(message)
+
+func marker(name: String, message: String):
+	var file := FileAccess.open("user://ios-"+name+".txt",FileAccess.WRITE)
+	file.store_string(message)
+	file.close()
+
+func native_event(raw: String):
+	# Never copy receipts, purchase tokens or ad attempt IDs to public CI logs.
+	var data = JSON.parse_string(raw)
+	if not data is Dictionary: return
+	match data.get("type"):
+		"ready": note("Native environment "+str(data.get("environment")))
+		"products": note("Native product count "+str(data.get("prices",{}).size()))
+		"rights": note("Native entitlement count "+str(data.get("products",[]).size()))
+		"ads":
+			ads_event = true
+			note("Native ads allowed=%s privacyOptionsRequired=%s" % [data.get("allowed"),data.get("privacy")])
+		"status": note("Native %s status=%s" % [data.get("action"),data.get("status")])
+		"overlay": note("Native overlay="+str(data.get("active")))
+
+func settle():
+	for i in 5: await get_tree().process_frame
+
+func capture(name: String, modal: String):
+	await settle()
 	await RenderingServer.frame_post_draw
+	var slot: float = game.commerce.reserve()
+	var safe: Rect2 = h.area
+	safe.size.y -= slot
+	var content: Control = h.pause_btn if modal == "" else h.body.get_parent().get_parent().get_parent()
+	check(h.modal == modal and safe.grow(1).encloses(content.get_global_rect()),
+		"%s within safe area, reserved height %.1f" % [name,slot])
+	if modal in ["market","report"] and game.commerce.bridge != null:
+		check(slot > 0, name+" ad slot reserved")
 	var shot := get_viewport().get_texture().get_image()
-	if shot.save_png("user://ios-"+name+".png") != OK: push_error("Screenshot "+name)
+	if shot.save_png("user://ios-"+name+".png") != OK: check(false,"Screenshot "+name)
+
+	if OS.has_feature("ios") and modal == "market":
+		var key := "native-"+name
+		marker(key,"ready")
+		var deadline := Time.get_ticks_msec()+35000
+		while not FileAccess.file_exists("user://ios-"+key+"-done.txt") and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		check(FileAccess.file_exists("user://ios-"+key+"-done.txt"),name+" simulator screenshot handoff")
 
 func run():
 	game = get_tree().current_scene
 	if not is_instance_valid(game): return
+	log_file = FileAccess.open("user://ios-checks.txt",FileAccess.WRITE)
+	# Startup has already selected the real platform bridge. Redirect all QA saves.
 	game.testing = true
 	game.sounds.enabled = false
-	var h = game.hud
-	var sim = game.sim
+	game.store = game.Saver.new("ios_capture_qa")
+	h = game.hud
+	sim = game.sim
+	if game.commerce.bridge != null:
+		game.commerce.bridge.connect("event",native_event,CONNECT_DEFERRED)
+	if OS.has_feature("ios"):
+		check(game.commerce.bridge != null,"FirinStore singleton")
+	else:
+		note("Desktop script check only, no iOS bridge")
+	career()
+	var baseline: Dictionary = sim.snapshot()
+	await native_screens()
+	check(sim.restore(baseline),"return to day 15")
+	await free_order()
+	if game.commerce.bridge != null:
+		check(not game.commerce.querying,"native product request completed")
+		check(ads_event,"native advertising response")
+		game.commerce.bridge.disconnect("event",native_event)
+	game.commerce.shutdown()
+	await simulated_checks()
+	note("Failures %d" % errors)
+	log_file.close()
+	marker("done" if errors == 0 else "failed","PASS" if errors == 0 else "FAIL")
+
+func career():
 	# Stock and progress are generated using the released game commands.
 	sim.restore(game.Sim.new().snapshot())
 	for item in ["loaf","loaf","simit","simit","loaf","simit","simit","loaf","simit","simit","pogaca","pogaca","pogaca","loaf"]:
@@ -37,42 +135,175 @@ func run():
 				if s.queue.is_empty(): sim.step(s.arrival)
 				act("sell")
 		act("next")
+
+func native_screens():
 	act("toggle","simit")
 	act("toggle","pogaca")
-	cook("loaf")
-	cook("simit")
-	cook("pogaca")
+	for item in ["loaf","simit","pogaca"]: cook(item)
+	h.flash = 0
 	game.sync(0)
+	await settle()
+	var size := get_viewport().get_visible_rect().size
+	check(size.x > size.y,"landscape %s safe %s" % [size,h.area])
 	for lang in ["tr","en"]:
 		game.w.lang = lang
-		h.hide_card()
 		game.sync(0)
-		await capture(lang+"-bakery")
+		await capture(lang+"-bakery","")
 		h.show_card("menu")
-		await capture(lang+"-menu")
+		await capture(lang+"-menu","menu")
+		h.show_card("production_plan")
+		await capture(lang+"-plan","production_plan")
+		h.hide_card()
 		h.show_card("pause")
 		h.visit("market")
-		await get_tree().create_timer(2.0).timeout
-		await capture(lang+"-store")
-		h.body.get_parent().scroll_vertical = int(h.body.size.y*0.4)
-		await capture(lang+"-banners")
+		var c = game.commerce
+		var deadline := Time.get_ticks_msec()+10000
+		while c.bridge != null and (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		note("Store %s environment=%s prices=%s product_status=%s querying=%s" % [lang,c.environment,c.prices.keys(),c.product_status,c.querying])
+		if c.bridge != null:
+			check(not c.querying and not c.overlay,lang+" native query settled without active overlay")
+			for key in [PACK,BANNERS]:
+				if c.prices.has(key) and c.environment != "":
+					check(h.buttons.has(key) and h.buttons[key].text.contains(c.prices[key]),lang+" native displayPrice "+key)
+				elif not c.querying:
+					check(not h.buttons.has(key) and h.buttons.has("products"),lang+" unavailable "+key+" offers retry only")
+		await capture(lang+"-store","market")
+		# Anchor to the second tile, not a percentage of the variable-height list.
+		var tile: Control = h.body.get_child(1 if c.bridge != null else 2)
+		h.body.get_parent().scroll_vertical = int(tile.position.y)
+		await capture(lang+"-banners","market")
 		h.visit("district","S")
-		await capture(lang+"-school")
+		await capture(lang+"-school","district")
 		h.visit("task","S1")
-		await capture(lang+"-order")
-	var marker := FileAccess.open("user://ios-done.txt",FileAccess.WRITE)
-	marker.store_string("QA complete")
-	marker.close()
+		await capture(lang+"-order","task")
+		for i in 3: h.back()
+		check(game.pause.manual and h.modal == "pause" and not game.pause.panel,lang+" closing cards preserves manual pause")
+		h.back()
+
+func press(key: String):
+	if not h.buttons.has(key) or h.buttons[key].disabled:
+		check(false,"Missing enabled action "+key)
+		return
+	h.buttons[key].pressed.emit()
+
+func delivery(key: String, accept := false):
+	h.show_card("counter")
+	h.visit("task",key)
+	if accept: press("accept_order")
+	press("deliver_order")
+	h.hide_card()
+
+func free_order():
+	act("cashier")
+	cook("loaf")
+	delivery("F1",true)
+	check("F1" in sim.s.stamps and sim.s.daily.order_revenue == 42,"F1 free delivery")
+	for i in 2: cook("loaf")
+	act("open")
+	game.sync(0)
+	h.speed_btn.pressed.emit()
+	check(sim.speed == 2,"2x speed selected")
+	h.show_card("production_plan")
+	var left: float = sim.s.left
+	game.realtime_test = true
+	await settle()
+	if OS.has_feature("ios"):
+		lifecycle_started = true
+		marker("background-ready","ready")
+		var deadline := Time.get_ticks_msec()+35000
+		while not resumed and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		lifecycle_started = false
+		await settle()
+		check(paused and resumed and not game.pause.background and not game.pause.unfocused,
+			"simulator background and foreground while paused by panel")
+	game.realtime_test = false
+	check(sim.s.left == left and game.pause.panel,"plan holds clock at 2x")
+	h.hide_card()
+	h.speed_btn.pressed.emit()
+	check(sim.speed == 1 and not game.pause.active(),"1x after closing panel")
+	sim.step(sim.s.left)
+	game.sync(0)
+	check(sim.daily_sales() == 12 and game.pause.report,"F1 closing with 12 regular sales")
+	for lang in ["tr","en"]:
+		game.w.lang = lang
+		h.show_card("report")
+		await capture(lang+"-report","report")
+
+func simulated_event(data: Dictionary):
+	game.commerce.bridge.event.emit(JSON.stringify(data))
+	await get_tree().process_frame
+
+func simulated_checks():
+	note("TEST PROVIDER ONLY from here. No StoreKit purchase or Google ad shown by these checks.")
+	var c = preload("res://scripts/commerce.gd").new()
+	game.commerce = c
+	c.start(game,TestProvider.new())
+	await simulated_event({"type":"ready","environment":"mock"})
+	await simulated_event({"type":"ads","allowed":true})
+	h.visit("market")
+	await simulated_event({"type":"status","action":"products","status":"offline"})
+	check(h.buttons.has("products") and not h.buttons.has(PACK) and not h.buttons.has(BANNERS)
+		and h.body.find_children("*","Label",true,false).any(func(label): return label.text == Market.state(game.w,"offline")),
+		"mock offline explanation, retry and no purchases")
+	press("products")
+	await simulated_event({"type":"products","prices":{PACK:"QA",BANNERS:"QA"}})
+	for result in ["cancelled","pending"]:
+		press(PACK)
+		await simulated_event({"type":"status","action":"buy","status":result})
+		check(c.status == result and not c.owned(PACK) and not sim.neighborhood_owned,"mock "+result+" grants no rights")
+	press(PACK)
+	await simulated_event({"type":"purchase","product":PACK,"token":"qa"})
+	check(c.owned(PACK) and sim.neighborhood_owned,"mock pack access")
+	h.back()
+	press("next")
+	act("cashier")
+	cook("loaf")
+	delivery("S1",true)
+	check(sim.s.order.get("stage") == 1,"mock access S1 first delivery")
+	h.show_card("production_plan")
+	await capture("mock-S1","production_plan")
+	h.hide_card()
+	for item in ["loaf","loaf","simit","loaf"]: cook(item)
+	act("open")
+	sim.step(5*sim.s.interval+2.1)
+	check(sim.daily_sales() == 6,"S1 second stage at six sales")
+	delivery("S1")
+	act("shelve")
+	sim.step(sim.s.left)
+	game.sync(0)
+	check("S1" in sim.s.stamps and sim.daily_sales() == 18 and sim.s.daily.order_cost == 42,"S1 second delivery and closing")
+	h.visit("market")
+	var cash: int = sim.s.cash
+	var amount: int = sim.s.reward_offer.amount
+	press("reward")
+	var first: String = c.attempt
+	await simulated_event({"type":"closed","attempt":first})
+	press("reward")
+	await simulated_event({"type":"earned","attempt":first})
+	check(first != "" and sim.s.cash == cash and c.attempt != first,"mock close and stale earned do not pay")
+	for kind in ["earned","earned","closed"]:
+		await simulated_event({"type":kind,"attempt":c.attempt})
+	check(sim.s.cash == cash+amount and sim.s.reward_offer.is_empty(),"mock earned pays exactly once")
+	press("restore")
+	await simulated_event({"type":"rights","complete":true,"products":[PACK,BANNERS]})
+	await simulated_event({"type":"status","action":"restore","status":"success"})
+	check(c.status == "success" and c.owned(PACK) and c.owned(BANNERS) and c.reserve() == 0,"mock restore clears banner slot")
+	var fresh = game.Sim.new()
+	var save = game.Saver.new("ios_capture_qa")
+	save.load_game(fresh)
+	check(save.previous_ok and JSON.stringify(fresh.snapshot()) == JSON.stringify(sim.snapshot())
+		and fresh.s.store_rights.keys() == ["mock"],"disk round trip, rights only in mock environment")
+	h.back()
 
 func act(action: String,recipe: String="loaf"):
-	var sim = game.sim
 	if not sim.act(action,recipe):
-		push_error("QA "+action+" "+sim.reason(action,recipe))
+		check(false,"QA "+action+" "+sim.reason(action,recipe))
 		return
 	while not sim.s.job.is_empty() and sim.s.phase != "report": sim.step(sim.s.job.left)
 
 func cook(item: String):
-	var sim = game.sim
 	if sim.price(item): act("buy",item)
 	act("prepare",item)
 	act("bake")

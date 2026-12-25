@@ -18,8 +18,45 @@ def sim(*args, timeout=120):
 
 
 def launch(device):
-    print(sim("launch", device, BUNDLE), flush=True)
-    time.sleep(9)
+    process = sim("launch", device, BUNDLE)
+    print(process, flush=True)
+    return process
+
+
+def check_qa(device, size):
+    process = launch(device)
+    data = Path(sim("get_app_container", device, BUNDLE, "data"))
+    deadline = time.monotonic() + 180
+    backgrounded = False
+    try:
+        while time.monotonic() < deadline:
+            if next(data.rglob("ios-failed.txt"), None) or next(data.rglob("ios-done.txt"), None):
+                break
+            # The engine viewport cannot see UIKit overlays. Capture the
+            # same screen from the OS before any simulated purchases.
+            for marker in data.rglob("ios-native-*.txt"):
+                if marker.stem.endswith("-done"):
+                    continue
+                ack = marker.with_name(marker.stem + "-done.txt")
+                if not ack.exists():
+                    sim("io", device, "screenshot", OUT / f"{size}-{marker.stem}.png")
+                    ack.write_text("OK")
+            if not backgrounded and next(data.rglob("ios-background-ready.txt"), None):
+                sim("launch", device, "com.apple.Preferences")
+                time.sleep(3)
+                if process != launch(device):
+                    raise RuntimeError("App restarted instead of resuming")
+                backgrounded = True
+            time.sleep(0.4)
+    finally:
+        for path in data.rglob("ios-*"):
+            if path.is_file() and (path.suffix == ".png" or path.name in
+                                   ("ios-done.txt", "ios-checks.txt", "ios-failed.txt")):
+                shutil.copy2(path, OUT / f"{size}-{path.name}")
+        sim("io", device, "screenshot", OUT / f"{size}-qa.png")
+    done = OUT / f"{size}-ios-done.txt"
+    if not backgrounded or not done.is_file() or not done.read_text().startswith("PASS"):
+        raise RuntimeError(f"{size} did not finish QA successfully")
 
 
 def run(size, name, runtime):
@@ -30,34 +67,21 @@ def run(size, name, runtime):
         sim("bootstatus", device, "-b", timeout=210)
         sim("install", device, APP)
         launch(device)
+        time.sleep(10)
         sim("io", device, "screenshot", OUT / f"{size}-launch.png")
         sim("terminate", device, BUNDLE)
-        if not QA.is_file():
-            return
         sim("uninstall", device, BUNDLE)
         sim("install", device, QA_APP)
-        launch(device)
-        data = Path(sim("get_app_container", device, BUNDLE, "data"))
-        for _ in range(80):
-            if next(data.rglob("ios-done.txt"), None):
-                break
-            time.sleep(1)
-        sim("io", device, "screenshot", OUT / f"{size}-qa.png")
-        for path in data.rglob("ios-*"):
-            if path.is_file() and path.suffix in (".png", ".txt"):
-                shutil.copy2(path, OUT / f"{size}-{path.name}")
-        if not (OUT / f"{size}-ios-done.txt").exists():
-            raise RuntimeError(f"{size} timed out waiting for QA")
+        check_qa(device, size)
     finally:
         sim("shutdown", device)
 
 
 subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
-if QA.is_file():
-    QA_APP = QA.parent / "Firin.app"
-    shutil.copytree(APP, QA_APP)
-    shutil.copyfile(QA, QA_APP / "Firin.pck")
-    subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
+QA_APP = QA.parent / "Firin.app"
+shutil.copytree(APP, QA_APP)
+shutil.copyfile(QA, QA_APP / "Firin.pck")
+subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
 runtimes = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
 runtime = next(item["identifier"] for item in reversed(runtimes)
                if item["isAvailable"] and item["name"].startswith("iOS 26."))
