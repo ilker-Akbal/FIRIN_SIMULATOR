@@ -264,10 +264,6 @@ def check_dialogs(device):
                     progress = time.monotonic()
                     previous = report
                     note(report.splitlines()[-1])
-                    if "User action " in report and report.endswith("Native overlay=true\n"):
-                        action = report.split("User action ")[-1].splitlines()[0]
-                        time.sleep(2)
-                        best_effort(screenshot, device, action + "-sheet")
                 if next(data.rglob("ios-done.txt"), None) or next(data.rglob("ios-failed.txt"), None):
                     break
                 if driver.poll() is not None and driver.returncode:
@@ -282,7 +278,7 @@ def check_dialogs(device):
                 driver.terminate()
             collect(data, "dialogs")
             for line in log.read_text(errors="replace").splitlines():
-                tap = re.search(r"FirinUI tapped Cancel on host [0-4]", line)
+                tap = re.search(r"FirinUI tapped (?:Cancel on host [0-4]|recognized Cancel)", line)
                 if tap:
                     note(tap.group())
                 elif ("error:" in line or "Error)" in line or "failed to" in line) and "@" not in line:
