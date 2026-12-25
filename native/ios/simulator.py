@@ -262,7 +262,7 @@ def run(name, runtime, attempt):
 
 
 # The hosted Simulator rasterizes GLES fragment shaders on the CPU
-# (GLRendererFloat). Keep native UI resolution, safe areas, camera and
+# (GLRendererFloat). Keep logical UI dimensions, safe areas, camera and
 # scene geometry intact. Only this disposable simulator copy sees the
 # lower-cost 3D pass. Both game packs remain byte-for-byte unchanged.
 (APP / "override.cfg").write_text("""[rendering]
@@ -273,7 +273,13 @@ lights_and_shadows/directional_shadow/size=128
 lights_and_shadows/directional_shadow/size.mobile=128
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=0
 """)
-note("Simulator-only software GLES override, quarter-scale 3D, native HUD")
+note("Simulator-only software GLES override, quarter-scale 3D")
+if SIZE == "ipad":
+    # Match the QA viewport during cold start on the 5.7 MP display.
+    # The screen transform still maps the logical UI to UIKit points.
+    with (APP / "override.cfg").open("a") as config:
+        config.write('\n[display]\nwindow/stretch/mode="viewport"\n')
+    note("iPad Simulator draws the game at its logical viewport size")
 subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 QA_APP = QA.parent / "Firin.app"
 shutil.copytree(APP, QA_APP)
