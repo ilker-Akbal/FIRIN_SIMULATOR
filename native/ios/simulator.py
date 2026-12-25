@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 APP = Path(sys.argv[1])
 OUT = Path(sys.argv[2]) / "captures"
@@ -15,7 +16,8 @@ QA = Path(sys.argv[3])
 SIZE = sys.argv[4]
 BUNDLE = "com.firinsimulator.bakery"
 TRACE = OUT / f"{SIZE}-simulator.txt"
-MODELS = {"iphone": "iPhone 17 Pro Max", "ipad": "iPad Pro 13-inch (M5)", "probe": "iPhone 17 Pro Max"}
+MODELS = {"iphone": "iPhone SE (3rd generation)", "ipad": "iPad (10th generation)", "probe": "iPhone 17 Pro Max"}
+diagnostics = ThreadPoolExecutor(max_workers=2)
 
 
 def note(message):
@@ -112,13 +114,15 @@ def diagnose(process, label):
                 note("crash category " + symbol)
         return
     note(f"{label} state/elapsed/cpu/rss " + " ".join(fields[:4]))
-    sample = QA.parent / "sample.txt"
-    subprocess.run(["sample", pid, "1", "10", "-file", sample], capture_output=True, timeout=25)
+    sample = QA.parent / (label + "-sample.txt")
+    result = subprocess.run(["sample", pid, "1", "20", "-mayDie", "-file", sample],
+                            capture_output=True, timeout=300)
+    note(f"sample {label} exit={result.returncode}")
     if sample.exists():
         stack = sample.read_text(errors="replace").partition("Call graph:")[2].split("Total number in stack")[0]
-        frames = [line.split("  (in ")[0][:180] for line in stack.splitlines()
-                  if "  (in " in line and "/" not in line and "@" not in line]
-        (OUT / f"{SIZE}-{label}-frames.txt").write_text("\n".join(frames[:180]))
+        frames = [line[:240] for line in stack.splitlines()
+                  if "(in " in line and "/" not in line and "@" not in line]
+        (OUT / f"{SIZE}-{label}-frames.txt").write_text("\n".join(frames[:400]))
 
 
 def launch(device, label):
@@ -166,11 +170,10 @@ def clean_launch(device):
         started = time.monotonic()
         sampled = False
         while not stages.exists() or expected not in stages.read_text():
-            if not sampled and time.monotonic() - started > 55:
-                best_effort(diagnose, process, "cold")
+            if not sampled and time.monotonic() - started > 30:
+                diagnostics.submit(best_effort, diagnose, process, "cold")
                 sampled = True
             if time.monotonic() - started > 180:
-                best_effort(diagnose, process, "startup")
                 screenshot(device, "startup-stall")
                 note("missing startup stage " + expected)
                 return False
@@ -191,6 +194,7 @@ def check_qa(device):
         progress = time.monotonic()
         previous = ""
         backgrounded = False
+        sampled = False
         while True:
             log = next(data.rglob("ios-checks.txt"), None)
             report = log.read_text() if log else ""
@@ -199,8 +203,10 @@ def check_qa(device):
                 progress = time.monotonic()
             if next(data.rglob("ios-failed.txt"), None) or next(data.rglob("ios-done.txt"), None):
                 break
+            if not sampled and time.monotonic() - progress > 55:
+                diagnostics.submit(best_effort, diagnose, process, "audit-stall")
+                sampled = True
             if time.monotonic() - progress > 180:
-                best_effort(diagnose, process, "audit-stall")
                 last = previous.splitlines()[-1] if previous else "no initial QA stage"
                 raise RuntimeError("No QA progress for 180s, last stage: " + last)
             for marker in data.rglob("ios-native-*.txt"):
@@ -258,7 +264,7 @@ shutil.copytree(APP, QA_APP)
 shutil.copyfile(QA, QA_APP / "Firin.pck")
 subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
 runtimes = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
-runtime = next(item["identifier"] for item in reversed(runtimes)
+runtime = next(item["identifier"] for item in runtimes
                if item["isAvailable"] and item["name"].startswith("iOS 26."))
 types = json.loads(sim("list", "devicetypes", "--json"))["devicetypes"]
 model = next(item["identifier"] for item in types if item["name"] == MODELS[SIZE])
