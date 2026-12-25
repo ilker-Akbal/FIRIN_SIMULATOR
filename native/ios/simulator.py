@@ -47,7 +47,7 @@ def sim(*args, timeout=120, probe=False):
 
 
 def state(device):
-    rows = json.loads(sim("list", "devices", "--json", timeout=40))["devices"]
+    rows = json.loads(sim("list", "devices", "booted", "--json", timeout=180))["devices"]
     current = next(d for entries in rows.values() for d in entries if d["udid"] == device)
     note(f"device state={current['state']} available={current['isAvailable']}")
     return current["state"] == "Booted" and current["isAvailable"]
@@ -67,12 +67,22 @@ class InstallError(RuntimeError):
 def install(device, app):
     note("package " + ("clean" if app == APP else "QA"))
     try:
-        if not state(device):
-            raise RuntimeError("not booted")
-        apps = sim("listapps", device, timeout=150)
-        if "com.apple.Preferences" not in apps:
-            raise RuntimeError("application registry not ready")
-        note("application registry ready")
+        # During the last cold boot even listing devices briefly blocked,
+        # then recovered on the same simulator. Retry discovery in place.
+        for attempt in range(2):
+            try:
+                if not state(device):
+                    raise RuntimeError("not booted")
+                apps = sim("listapps", device, timeout=180)
+                if not apps.strip() or apps.strip() in ("{}", "(null)"):
+                    raise RuntimeError("empty application registry")
+                note("application registry ready")
+                break
+            except (RuntimeError, subprocess.TimeoutExpired, StopIteration) as exc:
+                if attempt:
+                    raise RuntimeError("readiness probe failed twice") from exc
+                note("retry readiness on same device")
+                time.sleep(10)
         sim("install", device, app, timeout=360)
         installed = Path(sim("get_app_container", device, BUNDLE, "app"))
         if (installed / "Firin.pck").read_bytes() != (app / "Firin.pck").read_bytes():

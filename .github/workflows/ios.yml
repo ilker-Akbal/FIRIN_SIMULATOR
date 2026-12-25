@@ -11,6 +11,15 @@ on:
         description: Run iPhone and iPad simulator captures after the unsigned archive
         type: boolean
         default: true
+      reuse_run:
+        description: Prior unsigned run ID for a simulator harness change only
+        type: string
+        default: ""
+      target:
+        description: Simulator check to run
+        type: choice
+        options: [all, iphone, ipad, probe]
+        default: all
       build_number:
         description: Unused Apple build number, required for signed builds
         type: string
@@ -25,7 +34,7 @@ permissions:
 
 jobs:
   build:
-    if: inputs.mode == 'unsigned' || (github.ref == 'refs/heads/release/1.0.0-rc2' && inputs.test_ads_verified)
+    if: inputs.reuse_run == '' && (inputs.mode == 'unsigned' || (github.ref == 'refs/heads/release/1.0.0-rc2' && inputs.test_ads_verified))
     # Godot 4.7.2 ships an x86_64-only iOS Simulator library.
     runs-on: ${{ inputs.mode == 'unsigned' && inputs.simulator && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 45
@@ -99,11 +108,14 @@ jobs:
 
   simulator:
     needs: build
-    if: inputs.mode == 'unsigned' && inputs.simulator
+    if: "!cancelled() && inputs.mode == 'unsigned' && inputs.simulator && (needs.build.result == 'success' || inputs.reuse_run != '')"
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad, probe]
+        device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","probe"]' || format('["{0}"]', inputs.target)) }}
     runs-on: macos-15-intel
     timeout-minutes: 48
     env:
@@ -112,11 +124,27 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        if: inputs.reuse_run == ''
         with:
           artifact-ids: ${{ needs.build.outputs.sim_artifact }}
           path: ${{ runner.temp }}/sim
           merge-multiple: true
+      - name: Verify unchanged source and reuse simulator package
+        if: inputs.reuse_run != ''
+        env:
+          SOURCE_RUN: ${{ inputs.reuse_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ ]]
+          source_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq 'select(.event=="workflow_dispatch" and .path==".github/workflows/ios.yml" and .head_branch=="release/1.0.0-rc2") | .head_sha')"
+          [[ "$source_sha" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$source_sha" HEAD
+          git diff --exit-code "$source_sha" HEAD -- assets scripts project.godot main.tscn export_presets.cfg tests/ios_capture.gd native/ios ':!native/ios/simulator.py'
+          echo "Simulator input from $source_sha"
+          gh run download "$SOURCE_RUN" -n "simulator-input-$SOURCE_RUN-1" -D "$RUNNER_TEMP/sim"
       - name: Clean launch and QA on ${{ matrix.device }}
         run: |
           set -euo pipefail
