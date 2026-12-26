@@ -33,7 +33,11 @@ static func state(w,code: String) -> String:
 
 static func service(h,parent,key: String,label: String,product := "",style := "soft"):
 	var c = h.game.commerce
-	var btn = h.button(label,c.request.bind(key,product),style,product if product != "" else key)
+	var page: int = h.body.get_instance_id()
+	var request := func():
+		if h.modal == "market" and is_instance_valid(h.body) and h.body.get_instance_id() == page:
+			c.request(key,product)
+	var btn = h.button(label,request,style,product if product != "" else key)
 	btn.disabled = c.overlay or c.activity != "" or h.game.store.blocked
 	parent.add_child(btn)
 

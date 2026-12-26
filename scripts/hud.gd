@@ -48,7 +48,6 @@ var shortcuts := {}
 var dirty := false
 var countdown: Label
 var market_tab := "packs"
-var district_offset := 0
 var scrolling := false
 var refresh_when_still := false
 var shift_time: Label
@@ -67,7 +66,7 @@ var popup
 var body
 var footer
 var modal := ""
-var trail: Array[String] = []
+var trail: Array[Dictionary] = []
 var mission := ""
 var chapter := "F"
 var look_preview := "" # HUD only. Empty always displays the last committed look.
@@ -616,9 +615,12 @@ func back():
 		commit("skip")
 		return
 	if modal in ["market","ad_debug","district","task","withdraw","notebook","memories","mastery","looks","team","business","help","upgrade","upgrade_oven","production_plan"] and not trail.is_empty():
-		var previous: String = trail.pop_back()
-		show_card(previous)
-		if previous == "district": _restore_scroll(district_offset)
+		var previous: Dictionary = trail.pop_back()
+		mission = previous.mission
+		chapter = previous.chapter
+		market_tab = previous.market_tab
+		show_card(previous.id)
+		if previous.id == "district": _restore_scroll(previous.offset)
 		return
 	if modal in ["production_plan","upgrade"]:
 		show_card("shelf")
@@ -687,11 +689,15 @@ func apply_look(action: String, id: String):
 func visit(id: String, key := ""):
 	if game.commerce.overlay or id == modal: return
 	if id == "ad_debug" and not game.commerce.qa_ads: return
-	if modal == "district": district_offset = body.get_parent().scroll_vertical
+	if modal != "":
+		# A locked order can lead through the store to another order list.
+		var offset := pending_scroll
+		if modal == "district" and offset < 0: offset = body.get_parent().scroll_vertical
+		trail.append({"id":modal, "mission":mission, "chapter":chapter,
+			"market_tab":market_tab, "offset":offset})
 	if id == "task": mission = key
 	if id == "market": market_tab = "packs"
 	if id == "district": chapter = "F" if key == "" else key
-	if modal != "": trail.append(modal)
 	show_card(id)
 
 func _scroll_started():
@@ -782,7 +788,7 @@ func show_card(id: String):
 	# These two labels sit behind the bottom edge of the preview.
 	goal.visible = id!="looks"
 	pins.shelf.pin.visible = id!="looks"
-	game.pause.manual = id == "pause" or (id == "help" and "pause" in trail)
+	game.pause.manual = id == "pause" or (id == "help" and trail.any(func(entry): return entry.id == "pause"))
 	game.pause.panel = id not in ["pause","report"]
 	message.hide()
 	popup = ColorRect.new()

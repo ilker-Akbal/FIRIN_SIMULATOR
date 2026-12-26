@@ -147,6 +147,15 @@ func marketplace(seed: Dictionary):
 	h.body.get_parent().scroll_ended.emit()
 	await frames(6)
 	check(c.reserve()>0 and not c.placement.is_empty(),"reserve after permission")
+	var stale_reward: Button = h.buttons.reward
+	press("tab_packs")
+	var stale_buy: Button = h.buttons.remove_banners
+	press("tab_more")
+	var stale_restore: Button = h.buttons.restore
+	press("tab_gear")
+	for btn in [stale_buy,stale_reward,stale_restore]: btn.pressed.emit()
+	check(provider.count("buy")==0 and provider.count("restore")==0 and provider.count("reward")==0
+		and c.activity=="","ignore delayed service taps after tab switch")
 	for language in ["tr","en"]:
 		game.w.lang = language
 		for width in [888,1120,1480]:
@@ -198,6 +207,28 @@ func marketplace(seed: Dictionary):
 		"buy both with coins")
 	check(not h.buttons.has("wrapping") and not h.buttons.has("tray_cart") and provider.count("buy")==0,
 		"owned gear has no store or repeat transaction")
+	h.hide_card()
+	h.visit("district","W")
+	await frames(6)
+	h.body.get_parent().scroll_vertical = 80
+	var saved_offset: int = h.body.get_parent().scroll_vertical
+	press("W1")
+	press("market")
+	press("tab_more")
+	press("restore")
+	check(c.activity=="restore" and provider.count("restore")==1,"restore from current tab")
+	await send({"type":"rights","products":["neighborhood_orders"],"complete":true})
+	await send({"type":"status","action":"restore","status":"success"})
+	press("tab_packs")
+	press("district")
+	press("S2")
+	check(h.mission=="S2" and h.modal=="task","newly restored pack opens a second task")
+	for i in 3: h.back()
+	check(h.modal=="task" and h.mission=="W1","return to original task")
+	h.back()
+	await frames(6)
+	check(h.modal=="district" and h.chapter=="W" and saved_offset>0
+		and h.body.get_parent().scroll_vertical==saved_offset,"original chapter and position")
 
 func recovery_and_qa(seed: Dictionary):
 	var old := seed.duplicate(true)

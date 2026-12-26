@@ -136,12 +136,8 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
             return
         }
         var size = largeAnchoredAdaptiveBanner(width: width)
-        if size.size.height > area.height {
-            // Classic anchored adaptive is still supported in SDK 13.
-            // A compact landscape slot must never clip a larger creative.
-            size = currentOrientationAnchoredAdaptiveBanner(width: width)
-        }
         if size.size.height > area.height || size.size.width > width {
+            // Use the standard 320x50 creative only if the compact slot can fit it.
             size = AdSizeBanner
         }
         trace("Banner available \(Int(width))x\(Int(area.height)), requested \(Int(size.size.width))x\(Int(size.size.height))")
