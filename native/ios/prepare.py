@@ -178,7 +178,7 @@ def privacy_bundles(root, source_packages):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
-    parser.add_argument("--number", default="4")
+    parser.add_argument("--number", default="5")
     parser.add_argument("--signed", action="store_true")
     parser.add_argument("--verified-test-traffic", action="store_true")
     parser.add_argument("--internal-qa", action="store_true")

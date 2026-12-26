@@ -51,6 +51,35 @@ static func _action(h,action: String,label: String):
 	b.disabled = reason != ""
 	h.footer.add_child(b)
 
+static func _opening(h):
+	var w = h.w
+	var c = h.game.commerce
+	var cost: int = h.sim.opening_cost()
+	var payroll: int = h.sim.payroll(h.sim.s)
+	var label: String = w.t("Dükkânı aç","Open the bakery") + (" · −%d" % cost if cost else "")
+	if payroll == 0 or c.bridge == null:
+		_action(h,"open",label)
+		return
+	var paid_reason: String = h.sim.reason("open")
+	var why: String = h.sim.reason("open","loaf",0,-1,true)
+	if why != "":
+		h.footer.add_child(h.txt(w.reason(why),20,h.RUST,true))
+	elif not c.ads_allowed or c.status not in ["","success"]:
+		Market.perk_status(h)
+	else:
+		h.footer.add_child(h.txt(w.t("Bir reklam bugünkü ekip maaşını karşılar · %d","One ad covers today's staff wages · %d") % payroll,19,h.TEAL,true))
+	var row = h.hbox(12)
+	h.footer.add_child(row)
+	var page: int = h.body.get_instance_id()
+	var pay = func():
+		if is_instance_valid(h.body) and h.body.get_instance_id() == page: h.commit("open")
+	var paid = h.button(label,pay,"main","open")
+	paid.disabled = paid_reason != "" or c.overlay or c.activity != ""
+	row.add_child(paid)
+	var free: String = w.t("Ücretsiz aç","Open for free")
+	if cost > payroll: free = w.t("Tanıtım · −%d","Promotion · −%d") % (cost-payroll)
+	Market.perk(h,row,"shift",w.t("Reklam izle\n","Watch ad\n")+free)
+
 static func _recipes(h):
 	if not h.sim.s.unlocked or h.sim.s.rescue: return
 	var row = h.hbox()
@@ -179,8 +208,7 @@ static func _station(h):
 					if h.sim.cashier_unlocked():
 						h.body.add_child(h.button(w.name_of("team") + w.t("  ·  Maaş %d","  ·  Wages %d") % h.sim.payroll(s),h.visit.bind("team"),"soft","team"))
 					if s.unlocked: _counter_links(h)
-					var cost: int = h.sim.opening_cost()
-					_action(h,"open",w.t("Dükkânı aç","Open the bakery") + (" · −%d" % cost if cost else ""))
+					_opening(h)
 			else:
 				if not s.queue.is_empty():
 					key = s.queue[0].recipe
@@ -484,11 +512,7 @@ static func _business(h):
 			var role: String = key.trim_prefix("hire_")
 			if s.free_shift.has(role):
 				col.add_child(h.txt(w.t("Bugün maaş yok ✓","Wage covered today ✓"),19,h.TEAL,true))
-			elif s.phase == "prep" and s.day >= 2:
-				var wage: int = h.sim.wage(s,role)
-				Market.perk(h,h.body,role,w.t("Reklam izle  ·  %s bugün ücretsiz çalışsın (%d)","Watch ad  ·  %s works free today (%d)") % [names[key],wage])
 	if staff:
-		Market.perk_status(h)
 		_line(h,w.t("Vardiya maaşları","Shift payroll"),h.sim.payroll(s),true)
 		_text(h,w.t("Hazırlıkta duruma dokunarak vardiyayı değiştir. Çırak için önce kasiyeri işe al.","Tap duty status during prep to change shifts. Hire a cashier before your assistant."),h.SOFT,19)
 	else:
@@ -575,7 +599,7 @@ static func _menu(h):
 static func _pause(h):
 	var w = h.w
 	var s: Dictionary = h.sim.s
-	_text(h,"Günışığı Fırını   ·   v"+ProjectSettings.get_setting("application/config/version"),h.TEAL,19)
+	_text(h,"Günışığı Fırını   ·   v"+str(ProjectSettings.get_setting("application/config/version")).get_slice("-",0),h.TEAL,19)
 	var row = h.hbox()
 	h.body.add_child(row)
 	row.add_child(h.button(w.t("Ses açık","Sound on") if h.game.store.settings.sound else w.t("Ses kapalı","Sound off"),func():
@@ -597,6 +621,7 @@ static func _pause(h):
 	links.add_child(h.button(w.name_of("help"),h.visit.bind("help"),"soft","help"))
 	if w.guiding(s) and s.phase!="report":
 		h.body.add_child(h.button(w.t("Rehberi atla","Skip guide"),h.commit.bind("skip"),"soft","skip"))
+	Market.preferences(h)
 	h.footer.add_child(h.button(w.t("Oyuna dön","Back to game") if s.busy_unlocked else w.t("Devam et","Resume"),h.hide_card,"main","resume"))
 
 static func _badge(h, text: String, icon := "master_baker"):

@@ -625,11 +625,11 @@ func station(id: String):
 	show_card(id)
 
 func back():
-	if game.commerce.overlay: return
+	if game.commerce.overlay or game.commerce.activity != "": return
 	if modal == "welcome":
 		commit("skip")
 		return
-	if modal in ["market","ad_debug","district","task","withdraw","notebook","memories","mastery","looks","team","business","help","upgrade","upgrade_oven","production_plan"] and not trail.is_empty():
+	if modal in ["pause","market","ad_debug","district","task","withdraw","notebook","memories","mastery","looks","team","business","help","upgrade","upgrade_oven","production_plan"] and not trail.is_empty():
 		var previous: Dictionary = trail.pop_back()
 		mission = previous.mission
 		chapter = previous.chapter
@@ -662,7 +662,7 @@ func back():
 		show_card("pause")
 
 func hide_card():
-	if game.commerce.overlay: return
+	if game.commerce.overlay or (modal == "counter" and game.commerce.activity == "reward"): return
 	if modal=="looks":
 		look_preview = ""
 		game.bakery.show_look(sim.s.look)
@@ -707,7 +707,7 @@ func apply_look(action: String, id: String):
 	show_card("looks")
 
 func visit(id: String, key := ""):
-	if game.commerce.overlay or id == modal: return
+	if game.commerce.overlay or game.commerce.activity != "" or id == modal: return
 	if id == "ad_debug" and not game.commerce.qa_ads: return
 	if modal != "":
 		# A locked order can lead through the store to another order list.
@@ -775,6 +775,7 @@ func _fit_card(instance: int, margins: int):
 	scroll.custom_minimum_size.y = clampf(body.get_combined_minimum_size().y+4,0,maxf(0,max_h))
 
 func show_card(id: String):
+	if modal == "counter" and game.commerce.activity == "reward" and id != modal: return
 	if id == "ad_debug" and not game.commerce.qa_ads: return
 	if id == "":
 		hide_card()
@@ -808,7 +809,7 @@ func show_card(id: String):
 	# These two labels sit behind the bottom edge of the preview.
 	goal.visible = id!="looks"
 	pins.shelf.pin.visible = id!="looks"
-	game.pause.manual = id == "pause" or (id == "help" and trail.any(func(entry): return entry.id == "pause"))
+	game.pause.manual = id == "pause" or (id in ["help","ad_debug"] and trail.any(func(entry): return entry.id == "pause"))
 	game.pause.panel = id not in ["pause","report"]
 	message.hide()
 	popup = ColorRect.new()
@@ -834,6 +835,7 @@ func show_card(id: String):
 	if id in ["market","ad_debug","district","task","withdraw","notebook","memories","team","business","menu","store"]:
 		width = int(minf(area.size.x-36,1420 if id=="market" else (1170 if id=="district" else 954)))
 	if id in ["bench","counter","welcome"]: width = 712
+	if id == "counter" and sim.s.phase=="prep" and sim.payroll(sim.s)>0: width = 800
 	if id == "report" and sim.s.day >= 2: width = 644
 	if id in ["production_plan","mastery"] or (id=="pause" and sim.s.busy_unlocked): width = 632
 	bg.custom_minimum_size.x = minf(width,area.size.x-36)
@@ -913,6 +915,7 @@ func choose(key: String):
 	show_card(modal)
 
 func commit(action: String, offer_day := 0, displayed_customer := -1):
+	if action == "open" and (modal != "counter" or game.commerce.overlay or game.commerce.activity != ""): return
 	if action == "next" and (modal != "report" or game.commerce.overlay or game.commerce.activity != ""): return
 	if action == "sell" and (modal != "counter" or sim.s.queue.is_empty() or displayed_customer != sim.s.queue[0].id): return
 	if action == "upgrade_oven" and modal != "upgrade_oven": return

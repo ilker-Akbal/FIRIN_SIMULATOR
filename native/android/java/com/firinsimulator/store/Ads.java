@@ -289,8 +289,7 @@ final class Ads {
         String unit;
         switch (kind) {
             case "speed": unit = BuildConfig.FIRIN_SPEED; break;
-            case "cashier":
-            case "assistant": unit = BuildConfig.FIRIN_SHIFT; break;
+            case "shift": unit = BuildConfig.FIRIN_SHIFT; break;
             case "daily": unit = BuildConfig.FIRIN_REWARDED; break;
             default:
                 bridge.send("status", "action", "reward", "status", "unavailable", "attempt", id);

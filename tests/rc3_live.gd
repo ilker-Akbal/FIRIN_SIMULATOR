@@ -141,20 +141,20 @@ func scroll_and_pause(seed: Dictionary):
 	check(is_equal_approx(left - sim.s.left, 0.2), "no catch-up")
 
 func diagnostics():
-	press("tab_more")
+	h.visit("pause")
 	check(not c.qa_ads and not h.buttons.has("ad_debug"), "diagnostics hidden by default")
 	h.show_card("ad_debug")
 	h.visit("ad_debug")
-	check(h.modal == "market" and h.trail.is_empty(), "no direct route before QA event")
+	check(h.modal == "pause" and h.trail.size()==1, "no direct route before QA event")
 	for item in [["rights","owned\nextra"], ["token","ready"], ["ump","example@example.invalid"],
 			["banner","failed abc"], ["banner","failed 1234567"], ["sdk",true]]:
 		await send({"type":"ad_qa","key":item[0],"value":item[1]})
 	check(not c.qa_ads and c.ad_checks.is_empty() and c.ad_log.is_empty(), "malformed values never enter the log")
 	await send({"type":"ad_qa","key":"rights","value":"checking"})
-	check(c.qa_ads and h.buttons.has("ad_debug"), "first QA event exposes diagnostics in open store")
+	check(c.qa_ads and h.buttons.has("ad_debug"), "first QA event exposes diagnostics in pause")
 	if not h.buttons.has("ad_debug"): return
 	press("ad_debug")
-	check(h.modal == "ad_debug" and not game.pause.active(), "QA card is live")
+	check(h.modal == "ad_debug" and game.pause.manual, "QA card preserves pause")
 	var banners: int = provider.count("banner")
 	var statuses := {"rights":"owned","ump":"obtained","can_request":"yes","sdk":"ready",
 		"banner":"failed 3","reward":"earned"}
@@ -174,7 +174,9 @@ func diagnostics():
 	check(c.ad_log == previous and c.ad_checks.banner == "failed 19", "no duplicates or raw data")
 	check(not sim.snapshot().has("ad_log") and not sim.snapshot().has("ad_checks"), "diagnostics not saved")
 	h.back()
-	check(h.modal == "market", "return to market")
+	check(h.modal == "pause", "return to settings")
+	h.back()
+	check(h.modal=="market","return to market")
 
 func commerce(seed: Dictionary):
 	reset_card(seed, "market")
@@ -184,6 +186,7 @@ func commerce(seed: Dictionary):
 	if c.querying:
 		await send({"type":"products","prices":{"remove_banners":"QA","neighborhood_orders":"QA"}})
 	await send({"type":"ads","allowed":false,"privacy":true,"issue":"consent"})
+	h.visit("pause")
 	var consent: int = provider.count("consent")
 	var banners: int = provider.count("banner")
 	press("retry_ads")
@@ -196,13 +199,18 @@ func commerce(seed: Dictionary):
 	await send({"type":"ads","allowed":true,"privacy":true})
 	check(provider.count("banner") == banners, "no banner behind overlay")
 	await send({"type":"overlay","active":false})
+	check(h.buttons.has("privacy"),"privacy option remains available")
+	h.back()
+	await send({"type":"products","prices":{"remove_banners":"QA","neighborhood_orders":"QA"}})
 	game._process(0.2)
 	game._process(0.2)
 	check(not game.pause.native and is_equal_approx(left - sim.s.left, 0.2), "native resume skips catch-up")
-	check(provider.count("banner") == banners + 1 and h.buttons.has("privacy"), "banner requested and privacy available")
+	check(provider.count("banner") == banners + 1 and not h.buttons.has("privacy"), "banner requested in store")
 	await send({"type":"banner_state","status":"failed","code":3})
-	check(c.banner_code == 3 and h.buttons.has("retry_ads"), "failed banner is actionable")
-	press("retry_ads")
+	check(c.banner_code == 3 and not h.buttons.has("retry_ads"), "no diagnostics on store")
+	h.visit("pause")
+	h.back()
+	await send({"type":"products","prices":{"remove_banners":"QA","neighborhood_orders":"QA"}})
 	check(provider.count("banner") == banners + 2 and c.banner_state == "loading", "fresh banner request")
 	press("tab_packs")
 	press("remove_banners")

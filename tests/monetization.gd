@@ -91,35 +91,75 @@ func boost():
 
 func staff():
 	await setup(prep())
-	var cash: int = sim.s.cash
 	h.show_card("team")
-	var daily: Dictionary = sim.s.reward_offer.duplicate()
-	press("reward_cashier")
-	var id: String = c.attempt
-	await send({"type":"status","action":"reward","attempt":id,"status":"no_fill"})
-	check(sim.s.free_shift.is_empty() and not sim.s.cashier and not game.pause.native,"no fill, no worker")
-	for role in ["cashier","assistant"]:
-		press("reward_"+role)
-		id = c.attempt
-		check(provider.commands.back().kind==role,"request bound to worker "+role)
-		await send({"type":"earned","attempt":id})
-		await send({"type":"earned","attempt":id})
+	check(not h.buttons.has("reward_cashier") and not h.buttons.has("reward_assistant"),"no ad in staff roster")
+	h.show_card("counter")
+	check(not h.buttons.has("reward_shift") and h.buttons.has("open"),"no ad for zero payroll")
+	for staff_on in [["cashier"],["assistant"],["cashier","assistant"]]:
+		var d := prep()
+		for role in staff_on: d[role] = true
+		await setup(d)
+		h.show_card("counter")
+		var price: int = sim.opening_cost()
+		check(h.buttons.open.text.contains(str(price)) and h.buttons.has("reward_shift"),"paired buttons")
+		press("open")
+		check(sim.s.phase=="open" and sim.s.cash==d.cash-price and sim.s.daily.wages==price,"normal paid start")
+		await setup(d)
+		h.show_card("counter")
+		press("reward_shift")
+		var token: String = c.attempt
+		await send({"type":"status","action":"reward","attempt":token,"status":"no_fill"})
+		check(sim.s.free_shift.is_empty() and sim.s.phase=="prep" and not game.pause.native and not h.buttons.open.disabled,"no fill keeps paid action")
+		press("reward_shift")
+		token = c.attempt
+		await send({"type":"closed","attempt":token})
+		check(sim.s.free_shift.is_empty() and sim.s.phase=="prep" and sim.s.cash==d.cash,"early close")
+		press("reward_shift")
+		check(provider.commands.back().kind=="shift","request bound to checkout")
+		await send({"type":"earned","attempt":token})
+		check(sim.s.phase=="prep","expired attempt ignored")
+		token = c.attempt
+		h.back()
+		h.commit("open")
+		h.visit("team")
+		check(h.modal=="counter" and sim.s.phase=="prep" and h.buttons.open.disabled,"cannot change roster or double start")
+		await send({"type":"overlay","active":true})
+		await send({"type":"earned","attempt":token})
+		await send({"type":"earned","attempt":token})
 		var saved := disk()
-		check(saved[role] and saved.free_shift.has(role) and saved.cash==cash,"saved waiver "+role)
-		await send({"type":"closed","attempt":id})
-		check(not h.buttons.has("reward_"+role),"no second ad for same shift")
-		if role=="cashier":
-			check(sim.act("assistant_on") and sim.opening_cost()==24,"other wage intact")
-	check(sim.opening_cost()==0 and sim.s.reward_offer==daily,"waivers separate from cash offer")
-	check(sim.act("open") and sim.s.cash==cash and sim.s.daily.wages==0,"no salary debit")
-	check(Sim.new().restore(sim.snapshot()),"valid zero payroll shift")
-	sim.step(300)
-	game.sync(0)
-	check(h.modal=="report","closing")
-	press("next")
-	check(sim.s.free_shift.is_empty() and sim.opening_cost()==42,"normal wages next day")
-	var locked := Sim.new()
-	check(not locked.reward_available("cashier") and not locked.reward_available("assistant"),"cannot bypass hiring")
+		check(saved.free_shift.size()==staff_on.size() and saved.phase=="open" and saved.cash==d.cash,"durable one ad opening")
+		for role in staff_on: check(saved[role] and saved.free_shift.has(role),"waived "+role)
+		await send({"type":"closed","attempt":token})
+		check(game.pause.native,"wait for native dismissal")
+		await send({"type":"overlay","active":false})
+		check(h.modal=="" and not game.pause.active() and sim.s.daily.wages==0 and sim.s.reward_offer==d.reward_offer,"no salary debit, separate daily reward")
+		check(Sim.new().restore(sim.snapshot()),"valid zero payroll shift")
+		sim.step(300)
+		game.sync(0)
+		check(h.modal=="report","closing")
+		press("next")
+		check(sim.s.free_shift.is_empty() and sim.opening_cost()==price,"normal wages next day")
+	var day := prep()
+	day.cashier = true
+	day.assistant = true
+	day.busy_day = true
+	day.cash = 11
+	await setup(day)
+	h.show_card("counter")
+	check(h.buttons.open.disabled and h.buttons.reward_shift.disabled,"promotion still required")
+	sim.s.cash = 12
+	sim.s.shelf.loaf = 0
+	h.redraw_card()
+	check(h.buttons.open.disabled and h.buttons.reward_shift.disabled,"no empty shelf bypass")
+	sim.s.shelf.loaf = 6
+	h.redraw_card()
+	check(h.buttons.open.disabled and not h.buttons.reward_shift.disabled and h.buttons.reward_shift.text.contains("12"),"clear promotion-only price")
+	press("reward_shift")
+	var id: String = c.attempt
+	await send({"type":"earned","attempt":id})
+	await send({"type":"closed","attempt":id})
+	check(sim.s.cash==0 and sim.s.daily.promotion==12 and sim.s.daily.wages==0 and sim.s.phase=="open","only promotion charged")
+	check(not Sim.new().reward_available("shift"),"cannot bypass hiring")
 
 func currency():
 	await setup(prep())
@@ -205,8 +245,10 @@ func cadence():
 	game.sync(0)
 	press("next")
 	check(provider.count("day_show")==shows+2 and provider.count("day_preload")==loads+2,"removal includes interstitial")
-	h.show_card("team")
-	check(h.buttons.has("reward_assistant") and not h.buttons.reward_assistant.disabled,"optional ads remain")
+	sim.s.shelf.loaf = 6
+	check(sim.act("assistant_on"),"assistant on duty")
+	h.show_card("counter")
+	check(h.buttons.has("reward_shift") and not h.buttons.reward_shift.disabled,"optional ads remain")
 
 func boundaries():
 	var fixture := prep()
@@ -247,40 +289,39 @@ func boundaries():
 	check(not game.pause.native and not c.placement.is_empty(),"gameplay resumes after fullscreen")
 	var day := prep()
 	day.cash = 0
+	day.cashier = true
 	day.speed_left = 0.0
 	await setup(day)
 	for lang in ["tr","en"]:
 		game.w.lang = lang
 		h.area = Rect2(32,16,888,642)
 		h.hit = 108
-		for page in ["speed","team"]:
+		for page in ["speed","team","counter","pause"]:
 			h.show_card(page)
 			await frames(6)
 			var sc: ScrollContainer = h.body.get_parent()
 			var panel: Control = sc.get_parent().get_parent()
 			check(h.area.grow(1).encloses(panel.get_global_rect()) and h.body.size.x<=sc.size.x+1,lang+" "+page+" narrow")
 			h.hide_card()
-	h.show_card("team")
-	var old: Button = h.buttons.reward_cashier
+	h.show_card("counter")
+	var old: Button = h.buttons.reward_shift
 	h.show_card("business")
 	old.pressed.emit()
 	check(c.activity=="","stale staff button cannot spend or open ad")
-	h.show_card("team")
-	press("reward_cashier")
+	h.show_card("counter")
+	press("reward_shift")
 	id = c.attempt
 	game.store.blocked = true
 	await send({"type":"earned","attempt":id})
-	check(not sim.s.cashier and sim.s.free_shift.is_empty(),"worker save failure")
+	check(sim.s.phase=="prep" and sim.s.free_shift.is_empty(),"worker save failure")
 	game.store.blocked = false
 	await send({"type":"closed","attempt":id})
-	press("reward_cashier")
+	press("reward_shift")
 	id = c.attempt
 	await send({"type":"earned","attempt":id})
 	await send({"type":"closed","attempt":id})
 	check(sim.s.cashier and sim.s.cash==0 and sim.opening_cost()==0,"cashier at zero balance")
-	check(sim.act("manual") and sim.act("cashier") and sim.s.cash==0,"covered shift can be toggled")
-	check(sim.act("open") and sim.s.daily.wages==0,"opens without salary reserve")
-	h.hide_card()
+	check(sim.s.phase=="open" and sim.s.daily.wages==0,"opens without salary reserve")
 	h.speed_btn.pressed.emit()
 	press("reward_speed")
 	id = c.attempt

@@ -75,9 +75,9 @@ func lifecycle(background: bool):
 	_banner()
 
 func enter(card: String):
-	var active: bool = game.sim.s.day >= 2 and card in ["","market","report","team","speed"]
+	var active: bool = game.sim.s.day >= 2 and card in ["","market","report","counter","speed","pause"]
 	var visit: bool = game.hud.modal != card
-	if visit and card in ["team","speed"] and activity == "": status = ""
+	if visit and card in ["counter","speed","pause"] and activity == "": status = ""
 	if visit and banner_state in ["size","failed"]:
 		banner_state = ""
 	if active != in_slot:
@@ -170,9 +170,9 @@ func _banner():
 
 func request(action: String, product := ""):
 	if bridge == null or activity != "" or overlay or suspended: return
-	var page := "market"
+	var page := "pause" if action in ["restore","privacy","retry_ads"] else "market"
 	if action == "reward":
-		if product in ["cashier","assistant"]: page = "team"
+		if product == "shift": page = "counter"
 		elif product == "speed": page = "speed"
 	if game.hud.modal != page: return
 	var msg := {"type":action}
@@ -207,7 +207,9 @@ func request(action: String, product := ""):
 			attempt = Crypto.new().generate_random_bytes(16).hex_encode()
 			earned = false
 			msg.attempt = attempt
-		"restore","privacy": pass
+		"privacy":
+			if not needs_privacy: return
+		"restore": pass
 		_: return
 	activity = action
 	status = "loading"
@@ -220,9 +222,13 @@ func _refresh():
 	_banner()
 	if was_native and not game.pause.native: game.skip_step = true
 	var hud = game.hud
-	if hud.modal == "speed" and game.sim.s.speed_left > 0 and not game.pause.native:
+	if hud.modal == "counter" and game.sim.s.phase == "open" and reward_kind == "shift" and earned and not game.pause.native:
 		hud.hide_card()
-	elif hud.modal in ["market","report","task","district","ad_debug","team","speed"]:
+		reward_kind = ""
+		game.sync(0)
+	elif hud.modal == "speed" and game.sim.s.speed_left > 0 and not game.pause.native:
+		hud.hide_card()
+	elif hud.modal in ["market","report","task","district","ad_debug","counter","speed","pause"]:
 		hud.redraw_card()
 
 func _persist() -> bool:
@@ -276,14 +282,8 @@ func _perk():
 			s.speed_left = 0.0
 			return
 		sim.speed = 2
-	else:
-		var was_on: bool = s[reward_kind]
-		s[reward_kind] = true
-		s.free_shift[reward_kind] = true
-		if not _persist():
-			s[reward_kind] = was_on
-			s.free_shift.erase(reward_kind)
-			return
+	elif reward_kind == "shift":
+		if game.hud.modal != "counter" or not sim.open_sponsored(_persist): return
 	status = "success"
 	game.sounds.play("ok")
 
@@ -333,7 +333,7 @@ func _receive(raw: String):
 			if ad_log.is_empty() or ad_log.back()!=line:
 				ad_log.append(line)
 				if ad_log.size()>16: ad_log.pop_front()
-			if game.hud.modal=="ad_debug" or (first_qa and game.hud.modal=="market"): game.hud.redraw_card()
+			if game.hud.modal=="ad_debug" or (first_qa and game.hud.modal=="pause"): game.hud.redraw_card()
 			return
 		"ready":
 			var env = event.get("environment")

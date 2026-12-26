@@ -132,12 +132,15 @@ func marketplace(seed: Dictionary):
 	await send({"type":"products","prices":{"neighborhood_orders":"₺249,99","remove_banners":"₺119,99",
 		"coins_150":"₺59,99","coins_500":"₺199,99","coins_1200":"₺399,99"}})
 	await send({"type":"ads","allowed":false,"privacy":true,"issue":"consent"})
-	press("tab_more")
-	check(h.buttons.has("privacy") and h.buttons.has("restore") and not h.buttons.has("retry_ads")
+	check(not h.buttons.has("tab_more") and not h.buttons.has("restore"),"four shop tabs only")
+	h.visit("pause")
+	check(h.buttons.has("policy") and h.buttons.has("privacy") and h.buttons.has("restore") and not h.buttons.has("retry_ads")
 			and not h.buttons.has("ad_debug"),"player options only")
 	var before: int = provider.count("consent")
 	c.request("retry_ads")
 	check(before == provider.count("consent") and c.reserve() == 0,"no manual retry or slot")
+	h.back()
+	await send({"type":"products","prices":{"neighborhood_orders":"₺249,99","remove_banners":"₺119,99","coins_150":"₺59,99","coins_500":"₺199,99","coins_1200":"₺399,99"}})
 	press("tab_bonus")
 	check(not h.buttons.has("reward") and sim.s.reward_offer == seed.reward_offer,"wait keeps offer")
 	# Completing the consent check while a drag is being handled must
@@ -151,8 +154,9 @@ func marketplace(seed: Dictionary):
 	var stale_reward: Button = h.buttons.reward
 	press("tab_packs")
 	var stale_buy: Button = h.buttons.remove_banners
-	press("tab_more")
+	h.visit("pause")
 	var stale_restore: Button = h.buttons.restore
+	h.back()
 	press("tab_gear")
 	for btn in [stale_buy,stale_reward,stale_restore]: btn.pressed.emit()
 	check(provider.count("buy")==0 and provider.count("restore")==0 and provider.count("reward")==0
@@ -164,7 +168,7 @@ func marketplace(seed: Dictionary):
 			h.hit = 108
 			h.redraw_card() # A changed safe area can legitimately replace the banner.
 			var start: int = provider.count("banner")
-			for page in ["packs","coins","gear","bonus","more"]:
+			for page in ["packs","coins","gear","bonus"]:
 				press("tab_"+page)
 				await frames(6)
 				var sc: ScrollContainer = h.body.get_parent()
@@ -174,7 +178,7 @@ func marketplace(seed: Dictionary):
 				var tag := "%s %d %s" % [language,width,page]
 				check(safe.grow(2).encloses(panel.get_global_rect()),tag+" panel in safe area")
 				check(h.body.size.x <= sc.size.x+1 and sc.size.y >= h.hit,tag+" body width fits and one control is visible")
-				for id in ["tab_packs","tab_coins","tab_gear","tab_bonus","tab_more","close"]:
+				for id in ["tab_packs","tab_coins","tab_gear","tab_bonus","close"]:
 					var rect: Rect2 = h.buttons[id].get_global_rect()
 					check(safe.encloses(rect) and rect.size.y >= h.hit,tag+" "+id)
 				for id in ["neighborhood_orders","remove_banners","wrapping","tray_cart","reward","restore","coins_150","coins_500","coins_1200"]:
@@ -198,7 +202,7 @@ func marketplace(seed: Dictionary):
 	h.visit("market")
 	press("tab_gear")
 	var stale: Button = h.buttons.wrapping
-	press("tab_more")
+	press("tab_packs")
 	stale.pressed.emit()
 	check(sim.s.cash == 500 and not sim.s.wrapping,"late tap cannot spend after tab switch")
 	press("tab_gear")
@@ -215,11 +219,12 @@ func marketplace(seed: Dictionary):
 	var saved_offset: int = h.body.get_parent().scroll_vertical
 	press("W1")
 	press("market")
-	press("tab_more")
+	h.visit("pause")
 	press("restore")
-	check(c.activity=="restore" and provider.count("restore")==1,"restore from current tab")
+	check(c.activity=="restore" and provider.count("restore")==1,"restore from pause")
 	await send({"type":"rights","products":["neighborhood_orders"],"complete":true})
 	await send({"type":"status","action":"restore","status":"success"})
+	h.back()
 	press("tab_packs")
 	press("district")
 	press("S2")
@@ -253,7 +258,7 @@ func recovery_and_qa(seed: Dictionary):
 	press("district")
 	check(h.modal=="district" and h.chapter=="S","owned pack opens school")
 	h.back()
-	press("tab_more")
+	h.visit("pause")
 	check(h.buttons.has("ad_debug") and h.buttons.has("retry_ads"),"only QA options expose diagnostics and retry")
 	press("ad_debug")
 	check(h.modal=="ad_debug" and c.ad_checks.ump=="error 4" and c.ad_checks.sdk=="blocked","configuration diagnostic")
@@ -261,8 +266,9 @@ func recovery_and_qa(seed: Dictionary):
 	var requests: int = provider.count("consent")
 	# The placement is retried once on re-entry.
 	c.request("retry_ads")
-	check(provider.count("consent") == requests,"no duplicate automatic and manual retry")
+	check(provider.count("consent") == requests,"no duplicate retry while consent request pending")
 	await send({"type":"ads","allowed":true,"privacy":true})
+	h.back()
 	check(c.banner_state=="loading" and c.reserve() > 0,"recovered banner")
 	await send({"type":"banner_state","status":"visible"})
 	press("tab_bonus")

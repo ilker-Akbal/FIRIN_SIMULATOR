@@ -195,7 +195,7 @@ final class FirinNative: NSObject {
             attempt = id
             didEarn = false
             switch data["kind"] as? String {
-            case "cashier", "assistant": loadReward(id, "FirinShiftUnit")
+            case "shift": loadReward(id, "FirinShiftUnit")
             case "speed": loadReward(id, "FirinSpeedUnit")
             case "daily": loadReward(id, "FirinRewardedUnit")
             default: finishReward("unavailable")

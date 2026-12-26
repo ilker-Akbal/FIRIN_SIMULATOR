@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Unsigned QA, signed archive only, or upload the signed IPA to TestFlight
+        description: Unsigned QA, archive, internal TestFlight upload or App Store upload
         type: choice
-        options: [unsigned, archive, testflight]
+        options: [unsigned, archive, testflight, appstore]
         default: unsigned
       simulator:
         description: Simulator-only QA instead of the unsigned device archive
@@ -107,8 +107,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
-      - name: Upload this exact IPA to App Store Connect for TestFlight processing
-        if: inputs.mode == 'testflight' && inputs.test_ads_verified
+      - name: Upload this exact IPA to App Store Connect for processing
+        if: (inputs.mode == 'testflight' || inputs.mode == 'appstore') && inputs.test_ads_verified
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

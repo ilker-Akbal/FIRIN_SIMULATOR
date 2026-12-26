@@ -177,13 +177,13 @@ func native_cancellations():
 		# screen independently of the render loop behind the fullscreen ad.
 		await get_tree().create_timer(60).timeout
 		return
-	if action == "restore": press("tab_more")
+	if action == "restore": h.show_card("pause")
 	var fresh: bool = c.environment == "" and not c.overlay
 	if action == "restore": fresh = fresh and h.buttons.has("restore")
 	if action == "buy": fresh = fresh and c.prices.has(PACK) and h.buttons.has(PACK)
 	check(fresh,"StoreKit action available before first purchase")
 	if not fresh: return
-	await capture("before-cancel","market")
+	await capture("before-cancel","pause" if action == "restore" else "market")
 	note("User action "+action)
 	press(PACK if action == "buy" else "restore")
 	check(c.activity == action,action+" request dispatched")
@@ -195,7 +195,7 @@ func native_cancellations():
 	check(c.activity == "" and not c.overlay and not game.pause.native and not c.owned(PACK)
 		and not c.owned(BANNERS) and not sim.neighborhood_owned,action+" releases native pause without grants")
 	if c.activity != "" or c.overlay: return
-	await capture("after-"+action,"market")
+	await capture("after-"+action,"pause" if action == "restore" else "market")
 	h.back()
 	await settle()
 	check(not game.pause.active() and h.modal == "","back to free play after native dialogs")
@@ -242,19 +242,23 @@ func native_screens():
 	var size := get_viewport().get_visible_rect().size
 	check(size.x > size.y,"landscape %s safe %s" % [size,h.area])
 	for lang in ["tr","en"]:
-		# Render at the logical viewport size for CPU-only captures. Keep
-		# iPhone English product screenshots at the original pixel size.
+		# Use the actual device resolution for localized storefront screenshots.
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		game.w.lang = lang
 		game.sync(0)
 		await capture(lang+"-bakery","")
+		if not sim.s.cashier: act("cashier")
+		h.show_card("counter")
+		if game.commerce.bridge != null:
+			check(h.buttons.has("reward_shift") and h.buttons.has("open"),lang+" checkout options")
+			await capture(lang+"-checkout","counter")
 		h.show_card("menu")
 		await capture(lang+"-menu","menu")
 		h.show_card("production_plan")
 		await capture(lang+"-plan","production_plan")
 		h.hide_card()
-		if lang == "en" and size.aspect() > 1.7:
-			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		h.shortcuts.market.pressed.emit()
+		check(not h.buttons.has("tab_more"),lang+" four store tabs")
 		var c = game.commerce
 		# StoreKit can return both products after the UMP overlay closes.
 		# Keep the timeout below the runner's no-progress watchdog.
@@ -291,12 +295,12 @@ func native_screens():
 					check(not h.buttons.has(key) and h.buttons.has("products"),lang+" no fake price for "+key)
 		await capture(lang+"-coins","market")
 		press("tab_packs")
-		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		if OS.has_feature("ios") and lang=="tr":
-			press("tab_more")
+			h.visit("pause")
 			check(c.qa_ads and h.buttons.has("ad_debug"),"internal-only ad diagnostics")
 			press("ad_debug")
 			await capture("tr-ad-debug","ad_debug")
+			h.back()
 			h.back()
 		h.visit("district","S")
 		await capture(lang+"-school","district")
@@ -304,6 +308,8 @@ func native_screens():
 		await capture(lang+"-order","task")
 		for i in 3: h.back()
 		check(not game.pause.active() and h.modal == "" and not game.pause.panel,lang+" orders and market return to game")
+
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 func press(key: String):
 	if not h.buttons.has(key) or h.buttons[key].disabled:
@@ -383,7 +389,7 @@ func simulated_checks():
 		await simulated_event({"type":"overlay","active":false})
 		check(c.status == result and not c.owned(PACK) and not sim.neighborhood_owned and not game.pause.native,
 			"mock "+result+" grants no rights, native pause cleared")
-	press("tab_more")
+	h.visit("pause")
 	press("restore")
 	await simulated_event({"type":"overlay","active":true})
 	await simulated_event({"type":"status","action":"restore","status":"cancelled"})
@@ -391,6 +397,8 @@ func simulated_checks():
 	check(c.status == "cancelled" and not game.pause.native and not c.owned(PACK),"mock restore cancellation releases pause")
 	await simulated_event({"type":"purchase","product":PACK,"token":"unbound"})
 	check(not provider.commands.has("finish") and not c.owned(PACK),"unbound callback ignored")
+	h.back()
+	await simulated_event({"type":"products","prices":{PACK:"QA",BANNERS:"QA"}})
 	press("tab_packs")
 	press(PACK)
 	await simulated_event({"type":"ready","environment":"mock"})
@@ -430,7 +438,7 @@ func simulated_checks():
 	for kind in ["earned","earned","closed"]:
 		await simulated_event({"type":kind,"attempt":c.attempt})
 	check(sim.s.cash == cash+amount and sim.s.reward_offer.is_empty(),"mock earned pays exactly once")
-	press("tab_more")
+	h.visit("pause")
 	press("restore")
 	await simulated_event({"type":"rights","complete":true,"products":[PACK,BANNERS]})
 	await simulated_event({"type":"status","action":"restore","status":"success"})
@@ -442,6 +450,7 @@ func simulated_checks():
 		and fresh.s.store_rights.keys() == ["mock"],"disk round trip, rights only in mock environment")
 	await simulated_event({"type":"rights","complete":false,"products":[],"revoked":PACK})
 	check(not c.owned(PACK) and c.owned(BANNERS),"mock revocation affects only verified product")
+	h.back()
 	h.back()
 
 func act(action: String,recipe: String="loaf"):

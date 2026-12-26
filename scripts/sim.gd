@@ -100,7 +100,24 @@ static func payroll(d: Dictionary) -> int:
 
 func reward_available(kind: String) -> bool:
 	if kind == "speed": return can_change_speed() and s.speed_left == 0
-	return kind in ["cashier","assistant"] and s.phase == "prep" and s["hire_"+kind] and not s.free_shift.has(kind)
+	return kind == "shift" and payroll(s) > 0 and reason("open", "loaf", 0, -1, true) == ""
+
+
+# Commit the day, duty roster, waived payroll and any promotion in one save.
+# No player action can waive pay. Only commerce calls this on a matched reward.
+func open_sponsored(persist: Callable) -> bool:
+	if not reward_available("shift"): return false
+	var previous := s
+	s = s.duplicate(true)
+	for role in ["cashier","assistant"]:
+		if s[role]: s.free_shift[role] = true
+	_open()
+	if not persist.call():
+		s = previous
+		_notices.pop_back()
+		return false
+	_publish()
+	return true
 
 
 # Budget is measured in real, foreground seconds. A frame crossing the
@@ -328,7 +345,7 @@ func _look_reason(action: String, id: String) -> String:
 	return "in_use" if id == s.look else ""
 
 
-func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -> String:
+func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1, sponsored := false) -> String:
 	if action in ["accept_order", "deliver_order", "cancel_order"]:
 		return _order_reason(action, recipe, offer_day, stage)
 	if action == "memory":
@@ -404,7 +421,7 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 			return "not_prep"
 		if not s.hire_cashier:
 			return "need_cashier"
-		return "wages" if action == "cashier" and s.cash < wage(s,"cashier") else ""
+		return ""
 	if action in ["buy", "wholesale", "prepare", "toggle"] and recipe == "simit" and not s.unlocked:
 		return "locked"
 	if action == "open" and s.phase == "prep" and s.menu.pogaca and bulk_pending():
@@ -462,7 +479,7 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 				return "not_prep"
 			if s.day == 1:
 				return "first_day"
-			if s.cash < opening_cost():
+			if s.cash < opening_cost() - (payroll(s) if sponsored else 0):
 				return "opening_money"
 			for key in B.RECIPES:
 				if s.menu[key] and s.shelf[key] > 0:

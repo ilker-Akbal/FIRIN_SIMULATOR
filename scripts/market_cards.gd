@@ -35,7 +35,7 @@ static func service(h,parent,key: String,label: String,product := "",style := "s
 	var c = h.game.commerce
 	var page: int = h.body.get_instance_id()
 	var request := func():
-		if h.modal == "market" and is_instance_valid(h.body) and h.body.get_instance_id() == page:
+		if h.modal in ["market","pause"] and is_instance_valid(h.body) and h.body.get_instance_id() == page:
 			c.request(key,product)
 	var btn = h.button(label,request,style,product if product != "" else key)
 	btn.disabled = c.overlay or c.activity != "" or h.game.store.blocked
@@ -49,7 +49,7 @@ static func perk(h, parent, kind: String, label: String):
 		if is_instance_valid(h.body) and h.body.get_instance_id() == page and h.sim.s.day == day:
 			c.request("reward",kind)
 	var button = h.button(label,request,"soft","reward_"+kind)
-	button.disabled = c.overlay or not c.ads_allowed or c.activity != "" or h.game.store.blocked
+	button.disabled = not h.sim.reward_available(kind) or c.overlay or not c.ads_allowed or c.activity != "" or h.game.store.blocked
 	parent.add_child(button)
 
 static func perk_status(h):
@@ -57,7 +57,7 @@ static func perk_status(h):
 	if c.bridge == null: return
 	if c.status != "" and c.status != "success":
 		text(h,state(h.w,c.status),true,h.footer)
-	elif not c.ads_allowed and (h.modal=="speed" or h.buttons.has("reward_cashier") or h.buttons.has("reward_assistant")):
+	elif not c.ads_allowed and h.modal in ["speed","counter"]:
 		text(h,h.w.t("Reklam şu an hazır değil.","An ad isn't available right now."),false,h.footer)
 
 static func price(h, box, key: String):
@@ -90,7 +90,7 @@ static func tabs(h,header):
 	if h.game.commerce.bridge != null and not offer.is_empty():
 		reward_title += " +%d" % offer.amount
 	var labels := {"packs":w.t("Paketler","Packs"), "coins":w.t("Para","Coins"), "gear":w.t("Ekipman","Gear"),
-		"bonus":reward_title, "more":w.t("Diğer","More")}
+		"bonus":reward_title}
 	for key in labels:
 		var selected: bool = key == h.market_tab
 		var button = h.button(labels[key],switch_tab.bind(h,key),"main" if selected else "soft","tab_"+key)
@@ -212,18 +212,20 @@ static func _bonus(h):
 	if available and c.ads_allowed:
 		service(h,box,"reward",w.t("Reklam izle  ·  +%d","Watch ad  ·  +%d") % offer.amount,"","main")
 
-static func _more(h):
+static func preferences(h):
 	var w = h.w
 	var c = h.game.commerce
+	if c.bridge != null:
+		service(h,h.body,"restore",w.t("Satın alımları geri yükle","Restore purchases"))
 	var row = h.hbox()
 	h.body.add_child(row)
-	if c.bridge != null:
-		service(h,row,"restore",w.t("Satın alımları geri yükle","Restore purchases"))
-		if h.sim.s.day >= 2 and c.needs_privacy:
-			service(h,row,"privacy",w.t("Gizlilik tercihleri","Privacy options"))
-	else:
-		text(h,w.t("Satın alma hizmeti bu cihazda kullanılamıyor.","Purchases are not supported on this device."),false,row)
-	text(h,w.t("Kalıcı paketlerini aynı mağaza hesabıyla geri yükleyebilirsin. Ekipmanlar oyun kaydında saklanır.","Restore permanent packs with the same store account. Gear stays in your game save."))
+	var policy = func():
+		if h.modal == "pause":
+			OS.shell_open("https://ilker-akbal.github.io/firin/"+w.t("tr","en")+"/privacy/")
+	row.add_child(h.button(w.t("Gizlilik politikası","Privacy policy"),policy,"soft","policy"))
+	if c.bridge != null and c.needs_privacy:
+		service(h,row,"privacy",w.t("Gizlilik tercihleri","Privacy options"))
+	if c.status != "": text(h,state(w,c.status),true,h.footer)
 	if c.qa_ads:
 		var debug_row = h.hbox()
 		h.body.add_child(debug_row)
@@ -236,7 +238,6 @@ static func market(h):
 		"coins": _coins(h)
 		"gear": _gear(h)
 		"bonus": _bonus(h)
-		"more": _more(h)
 		_: _packs(h)
 	var c = h.game.commerce
 	if c.status != "": text(h,state(h.w,c.status),true,h.footer)
