@@ -23,6 +23,7 @@ MODELS["iphone12"] = "iPhone 12"
 MODELS["restore"] = "iPhone SE (3rd generation)"
 MODELS["cancel"] = MODELS["restore"]
 MODELS["reward"] = MODELS["restore"]
+MODELS["shift"] = MODELS["restore"]
 
 
 def note(message):
@@ -252,7 +253,8 @@ def check_reward(device):
     # Only Google's sample unit on a new, signed-out Simulator. No ad taps.
     import plistlib
     info = plistlib.loads((QA_APP / "Info.plist").read_bytes())
-    if info.get("FirinRewardedUnit") != "ca-app-pub-3940256099942544/1712485313":
+    if any(info.get(key) != "ca-app-pub-3940256099942544/1712485313"
+           for key in ("FirinRewardedUnit", "FirinShiftUnit")):
         raise RuntimeError("Demo rewarded ad required")
     install(device, QA_APP)
     _, data = launch(device, "reward")
@@ -262,6 +264,10 @@ def check_reward(device):
         while time.monotonic() < deadline:
             trace = stages.read_text() if stages.exists() else ""
             if "QA reward visible" in trace:
+                if SIZE == "shift":
+                    checks = next(data.rglob("ios-checks.txt")).read_text()
+                    if "PASS dispatched shift placement" not in checks or "FAIL " in checks:
+                        raise RuntimeError("Checkout reward did not pass dispatch checks")
                 note("Google demo rewarded impression callback")
                 time.sleep(2)
                 screenshot(device, "rewarded")
@@ -308,7 +314,9 @@ def check_dialogs(device):
                     if not image.exists():
                         attempts += 1
                         temp = marker.with_name("pending.png")
-                        sim("io", device, "screenshot", temp, timeout=120)
+                        # A cold system account sheet can stall the Intel
+                        # simulator for over two minutes before its first frame.
+                        sim("io", device, "screenshot", temp, timeout=290)
                         shutil.copyfile(temp, OUT / f"{SIZE}-sheet-{attempts}.png")
                         temp.replace(image)
                     sheet_time = time.monotonic() + 8
@@ -341,7 +349,7 @@ def run(name, runtime, attempt):
         note(f"{name} {runtime} clean attempt {attempt}")
         sim("boot", device)
         sim("bootstatus", device, "-b", timeout=600)
-        if SIZE == "reward":
+        if SIZE in ("reward", "shift"):
             check_reward(device)
             return
         if SIZE in ("cancel", "restore"):
@@ -389,7 +397,7 @@ subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 QA_APP = QA.parent / "Firin.app"
 shutil.copytree(APP, QA_APP)
 shutil.copyfile(QA, QA_APP / "Firin.pck")
-if SIZE in ("cancel", "restore", "reward"):
+if SIZE in ("cancel", "restore", "reward", "shift"):
     with (QA_APP / "override.cfg").open("a") as config:
         action = "buy" if SIZE == "cancel" else SIZE
         config.write(f'\n[firin_qa]\ndialog="{action}"\n')

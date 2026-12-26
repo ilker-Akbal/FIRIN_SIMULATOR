@@ -22,7 +22,7 @@ on:
       target:
         description: Simulator check to run
         type: choice
-        options: [all, devices, iphone, iphone12, ipad, probe, cancel, restore, reward, storekit]
+        options: [all, devices, iphone, iphone12, ipad, probe, cancel, restore, reward, shift, storekit]
         default: all
       build_number:
         description: Unused Apple build number, required for signed builds
