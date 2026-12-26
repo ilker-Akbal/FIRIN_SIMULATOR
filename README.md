@@ -1,6 +1,6 @@
 # Günışığı Fırını · 1.0.0-rc3
 
-Bu dal Build 1 sonrasındaki oynanış değişikliklerini içerir. **TestFlight’a yeni bir sürüm yüklenmedi.** Yerel çalıştırma için Godot’ta bu klasördeki `project.godot` dosyasını açın ve F5'e basın. İmzalı aday için Apple tarafında kullanılmamış bir derleme numarası seçin.
+Build 2 ilk iki tepsiyi, karma siparişleri ve canlı yönetim ekranlarını bir araya getiriyor. Yerel çalıştırma için Godot 4.7.2’de `project.godot` dosyasını açın ve F5'e basın. Windows paketi `artifacts/builds/Firin-1.0.0-rc3.exe`, Android test paketi `artifacts/builds/Firin-1.0.0-rc3-debug.apk` (15).
 
 ## İlk günler
 
@@ -8,7 +8,7 @@ Bu dal Build 1 sonrasındaki oynanış değişikliklerini içerir. **TestFlight�
 2. **Tarifler** ekranında kalan siparişleri ve kilitli tariflerin koşullarını kontrol edin. Açık tarifler sonraki hazırlıkta otomatik olarak talebe girer. Tarifin üzerine dokunarak tezgâha geçin. Bir vardiya açıldıktan sonra müşteri listesi sabit kalır.
 3. **Görevler** üzerinden mahalle siparişlerini inceleyin. 12 normal satıştan sonraki hazırlıkta İlk Komşu açılır. Her gün bir dış iş alabilirsiniz. Kafe teklifi kasadadır. İlk üç mahalle görevi ücretsizdir. Okul, Atölye ve Buluşma için kalıcı paket gerekir.
 4. **Depo** içinde mahalle bakkalı tek tepsinin eksiklerini tamamlar. Değirmen üç tam tepsilik malzemeyi toplam 6 para indirimle satar. Un ve maya tüm tariflerde ortaktır. Fırıncı aldığı malzemeyi kasayla taşır.
-5. **Satış rafı → Üretim planı** açık sipariş, raf ve başlamış üretim miktarlarını gösterir. Küçük rafta üç ürün varsa ilk müşteriler bir tepsiye yer açmak için raftaki ürünleri ister. Toplam sipariş sayısı değişmez.
+5. **Satış rafı → Üretim planı** açık sipariş, raf ve başlamış üretim miktarlarını gösterir. Küçük rafta üç ürün varsa müşteriler ikmal için yer açacak sırayla gelir. Tezgâh, yanlış tepsinin ikmali engelleyeceği durumda önce gereken tarifi gösterir. Üç ürünlü dengeli yoğun günde 24 sipariş küçük rafta 9/9/6, büyük rafta 8/8/8 dağılır. Beklenen kâr, tam tepsilerden artacak ürünlerin maliyetini de içerir.
 6. Gün sonunda rafta, fırında veya taşınırken kalan pişmiş ürünler imha edilir. Malzemeler ve henüz pişmemiş üretim ertesi güne kalır. Fire, ürün maliyetiyle kârdan düşer. Kasadan ikinci kez para alınmaz. Tedarikçi indirimi alım gününde ayrı görünür.
 
 Oyun içi bilgi kartları, görevler, mağaza ve yönetim ekranları açıkken zaman geçer. Duraklatma düğmesiyle süreyi durdurabilirsiniz. Uygulama odağı kaybettiğinde, arka plana geçtiğinde ve sistem satın alma, onay veya reklam pencerelerinde otomatik koruma devam eder.
@@ -33,7 +33,9 @@ Oyun içi bilgi kartları, görevler, mağaza ve yönetim ekranları açıkken z
 
 Mağaza ana ekrandan açılır. Kalıcı ürünler, yerelleştirilmiş fiyatlar ve satın alımları geri yükleme burada yer alır. İkinci günden itibaren banner için yalnız mağaza ve kapanışta alan ayrılır. Banner kaldırma hakkı bu alanı kaldırır. Ödüllü reklam isteğe bağlıdır. Satışlı bir kapanıştan sonra satış sayısı kadar, en fazla 24 para teklifi mağazanın üstündedir. Bekleyen teklif tüketilmeden yenisi oluşturulmaz. Kapatma tek başına ödeme sağlamaz.
 
-iOS tarafında banner yüklenemediğinde veya alana sığmadığında mağaza nedenini gösterir. SDK yanıtı, izin, bağlantı ve reklam sunumu ayrıca cihazda doğrulanmalıdır. Gerçek hesap ve cihaz bilgilerini hata raporuna eklemeyin.
+Mağaza banner alanı veya yükleme hatasını gösterir. Ağ ve izin sorunlarında tekrar deneyebilirsiniz. iOS simülatöründe ve yalnız iç test için dışa aktarılan TestFlight paketinde **Mağaza → Reklam tanısı · TEST** ekranını kullanın. Gerekirse aşağı kaydırın. StoreKit’in son sorgusu ve oyundaki banner kaldırma hakkı ayrı görünür. Sorgu boşsa satın alma geçmişi hakkında kesin sonuç çıkarılamaz. Gerekirse satın alımları geri yükleyin.
+
+Tanı ekranı UMP yanıtı, `canRequestAds`, SDK başlangıcı, banner ve ödüllü reklamın son durumunu gösterir. Ekrana geçince banner gizlenir. Yeni istek gönderilmez. Son 16 olay yalnızca bellekte tutulur. Hesap, cihaz, makbuz ve işlem kimliği kaydedilmez. Bu ekrandan oyun parası veya ürün hakkı verilmez.
 
 ## Kayıt ve kontrol
 
@@ -43,9 +45,13 @@ iOS tarafında banner yüklenemediğinde veya alana sığmadığında mağaza ne
 godot --headless --import
 godot --headless --resolution 1280x720 --script tests/build2.gd
 godot --headless --resolution 1560x720 --script tests/ios_headless.gd
+godot --headless --script tests/rc3_rules.gd
+godot --headless --resolution 960x720 --script tests/rc3_live.gd
 ```
 
 İlk komut kaynakları içe aktarır. İlk test 13 günlük oyun akışını, küçük rafı, fireyi, ücretleri, kartları, yerleşimi, eski kayıtları ve 24 satışla 6 kafe tesliminin aynı gün yapılmasını sınar. İkinci test iOS deneme akışını masaüstünde taklit sağlayıcıyla çalıştırır. Önceki sürüm testleri eski menü, bekleme ve stok kurallarının tarihsel örnekleridir.
+
+RC3 kontrollerinde oyun ve arayüz 1.381/1.381, masaüstü iOS senaryosu 61/61, küçük raf ve kapanış 980/980, canlı kartlar ve deneme sağlayıcısı 236/236 geçti. İlk yedi günlük otomatik rotada kasada sırasıyla 144, 210, 258, 146, 224, 268 ve 177 kaldı. Dördüncü gün büyük raf, yedinci gün kasiyer alındı. Ustalık gününde 24 satış ve 6 kafe teslimiyle 282 gelir, 48 fire maliyeti ve 66 faaliyet kârı doğrulandı. Bu sonuçlar insan oyuncu denemesi içermez.
 
 ## iOS doğrulama sırası
 

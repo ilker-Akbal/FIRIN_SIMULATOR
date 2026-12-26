@@ -1,5 +1,28 @@
 # Günışığı Fırını · iOS 1.0.0
 
+## RC3 · 1.0.0 (2)
+
+Oyun ve köprü kaynağı `c28ee8c`. [İmzasız ARM64 cihaz arşivi](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51978648586) Xcode 27.2 (27B52) ve Godot 4.7.2 ile geçti. Cihaz arşivinde `DTSDKName=iphoneos27.2`, `DTXcode=2720` ve `MinimumOSVersion=15.0` denetleniyor. Google Mobile Ads 13.13.0, UMP 3.1.0, StoreKit 2 ve GDExtension birlikte derlendi. Simülatör işlerinde kullanılan Xcode 26.3 ile cihaz arşivi üretilmiyor.
+
+| iOS 26.2 simülatörü | Doğrulama |
+| --- | --- |
+| [iPhone 12](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51982383710) | 83/83. İlk banner denemesi kod 5 ile sonuçlandı. Sonraki istekte 750×78 test bannerı gösterildi. |
+| [iPhone 17 Pro Max](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51978653023/job/160712723661) | 83/83. 832×88 test bannerı, iki fiyat, gerçek arka plan ve devam olayı. |
+| [iPad Pro 13](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51982102140) | 83/83. 1376×150 test bannerı. Sistem görüntüsü dikey çerçeve içinde yatay 4:3 alanı üst ve alt bantlarla gösterdi. |
+| [iPhone SE · ödüllü reklam](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51978653023/job/160712723606) | Google demo biriminden yükleme, gösterim ve kazanma olayları. Reklam bağlantısına dokunulmadı. |
+| [iPhone SE · geri yükleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51978653023/job/160712723597) | Oturum açmadan sistem penceresi iptal edildi, hak verilmedi, serbest oyuna dönüldü. |
+| [iPhone SE · satın alma](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51985060563/job/160744944101) | İlk denemelerde test sürücüsü gecikti. Son denemede XCTest yalnızca tanıdığı İptal düğmesine dokundu. StoreKit `cancelled` döndürdü, hak verilmedi ve oyuna dönüldü. |
+
+İlk çoklu çalışmanın tümü başarılı değildi. Çalıştırıcı beklerken iptal edilen cihazlar için kaynak eşitliği kontrol edilerek aynı simülatör paketi tekrar kullanıldı. Simülatörün yazılımsal çiziminde yalnız geçici kopyada 3B çözünürlük düşürüldü. Masaüstü sağlayıcısı kontrolleri ile Google demo birimlerinden gelen olaylar ayrı tutuldu. [Xcode yerel StoreKit testi](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51979554370) iki ürünü satın aldı, köprüyü yeniden başlattı, `AppStore.sync` ile hakları kontrol etti ve her iki iadenin doğru ürünü kaldırdığını doğruladı. Bu testte yerel ürün dosyası kullanıldı.
+
+**Mağaza → Reklam tanısı · TEST** yalnız simülatör ve iç TestFlight dışa aktarımında etkin. Son StoreKit sorgusu, uygulanan hak, UMP, `canRequestAds`, SDK, banner ve ödül ayrı gösterilir. Kullanıcı tanımlayıcısı, ham hata mesajı ve işlem kimliği tanı kaydına girmez. Son 16 olay uygulama belleğinde kalır. [Google’ın kod 5 açıklaması](https://developers.google.com/admob/ios/api/reference/Enums/GADErrorCode) zaman aşımıdır. Build 1 fiziksel cihazında aynı nedenin geçerli olduğu bilinmiyor.
+
+25 Aralık’ta sağlanan AdMob ekranı iOS 1.0.0 için test modunu doğruladı. İmzalı uygulamanın gerçek birimleri, satın alınan kişisel haklar ve reklam sunumu fiziksel TestFlight cihazında kontrol edilmeli. Avrupa ve ABD UMP mesajları son bildirime göre yayımlanmadı. Mağaza bağlantısı ve konsoldaki güncel yayın durumu teyit edilmedi. Gizlilik kontrolleri etkin.
+
+---
+
+## RC2 arşivi
+
 ## TestFlight · 1.0.0 (1)
 
 26 Aralık 2026 · [İmzalı adayın kaynağı](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/ad3306e6065ae8fa86f82306874c084adf3e88c6) · [Arşiv, imza ve yükleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51850384529) · [Kişisel test](https://appstoreconnect.apple.com/apps/6851883701/testflight/ios)

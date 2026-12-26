@@ -22,7 +22,9 @@ godot --headless --path . --export-debug Android
 
 Farklı konumdaki özgün 4.7.2 şablonunu `--template <android_source.zip>` ile verebilirsiniz. İlk çağrı, Git'in dışladığı `android/build/` altına şablonu açar. Uygulamanın Gradle dosyasına tek bir `bridge.gradle` çağrısı ekler. Betik mevcut farklı şablonun üzerine yazmaz. Aynı sürümde Java kodu ve manifest doğrudan kaynaktan derlenir. Tek başına Java kontrolü için `android/build` içinde `.\gradlew.bat :compileStandardDebugJavaWithJavac :checkStandardDebugDuplicateClasses` çalıştırılabilir.
 
-Godot, `com.firinsimulator.bakery` uygulamasını **Günışığı Fırını** etiketiyle paketler. RC2 için versionCode 14'tür. `FIRIN_SIMULATOR` proje adı, paket kimliği ve kayıt dosyasının yolu değişmez. `native/android/AndroidManifest.xml` ana Godot manifestine standard varyantında eklenir. Gradle dizini ile yerel kaynaklar oyun varlıkları arasına katılmaz. Debug APK üretim imzasıyla dağıtılacak bir AAB değildir.
+Godot, `com.firinsimulator.bakery` uygulamasını **Günışığı Fırını** etiketiyle paketler. RC3 için versionCode 15’tir. `FIRIN_SIMULATOR` proje adı, paket kimliği ve kayıt dosyasının yolu değişmez. `native/android/AndroidManifest.xml` ana Godot manifestine standard varyantında eklenir. Gradle dizini ile yerel kaynaklar oyun varlıkları arasına katılmaz. Debug APK üretim imzasıyla dağıtılacak bir AAB değildir.
+
+RC3 denemesinde API 36 emülatöründe aynı imzayla 14 → 15 güncellemesi yapıldı. UMP canRequestAds=true döndürdü. Google’ın demo biriminden 2268×162 banner geldi. Ayrı bir ödüllü test reklamı tamamlandığında kasa 528’den 546’ya çıktı. Uygulama tekrar açıldığında ödeme korundu ve aynı gün için ikinci teklif oluşmadı. Gerçek Play ürünleri, fiyatlar ve lisans testi Play Console erişimi bekliyor.
 
 ## Play ürünleri ve doğrulama
 
