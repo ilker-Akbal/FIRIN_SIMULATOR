@@ -47,7 +47,10 @@ var speed_btn: Button
 var shortcuts := {}
 var dirty := false
 var countdown: Label
-var market_actions: HBoxContainer
+var market_tab := "packs"
+var district_offset := 0
+var scrolling := false
+var refresh_when_still := false
 var shift_time: Label
 var patience: Label
 var pending_scroll := -1
@@ -613,7 +616,9 @@ func back():
 		commit("skip")
 		return
 	if modal in ["market","ad_debug","district","task","withdraw","notebook","memories","mastery","looks","team","business","help","upgrade","upgrade_oven","production_plan"] and not trail.is_empty():
-		show_card(trail.pop_back())
+		var previous: String = trail.pop_back()
+		show_card(previous)
+		if previous == "district": _restore_scroll(district_offset)
 		return
 	if modal in ["production_plan","upgrade"]:
 		show_card("shelf")
@@ -655,6 +660,9 @@ func hide_card():
 	game.commerce.enter("")
 	trail.clear()
 	modal = ""
+	market_tab = "packs"
+	scrolling = false
+	refresh_when_still = false
 	pending_scroll = -1
 	details = false
 	blocked_until = Time.get_ticks_msec()+240
@@ -679,10 +687,26 @@ func apply_look(action: String, id: String):
 func visit(id: String, key := ""):
 	if game.commerce.overlay or id == modal: return
 	if id == "ad_debug" and not game.commerce.qa_ads: return
+	if modal == "district": district_offset = body.get_parent().scroll_vertical
 	if id == "task": mission = key
+	if id == "market": market_tab = "packs"
 	if id == "district": chapter = "F" if key == "" else key
 	if modal != "": trail.append(modal)
 	show_card(id)
+
+func _scroll_started():
+	scrolling = true
+
+func _scroll_ended():
+	scrolling = false
+	if refresh_when_still:
+		refresh_when_still = false
+		# A scroll may end inside the native input notification.
+		_flush_scroll.call_deferred(body.get_instance_id())
+
+func _flush_scroll(instance: int):
+	if is_instance_valid(body) and body.get_instance_id() == instance and modal != "":
+		redraw_card()
 
 func redraw_card():
 	# Several changes may arrive before the replacement scroll container has been laid out.
@@ -691,8 +715,15 @@ func redraw_card():
 		show_card(modal)
 		return
 	if not is_instance_valid(body): return
+	# A sale must not replace the list under a finger or interrupt inertia.
+	if scrolling and modal in ["market","district","notebook","memories","task"]:
+		refresh_when_still = true
+		return
 	var offset: int = pending_scroll if pending_scroll >= 0 else body.get_parent().scroll_vertical
 	show_card(modal)
+	_restore_scroll(offset)
+
+func _restore_scroll(offset: int):
 	pending_scroll = offset
 	var instance: int = body.get_instance_id()
 	_after_layout(_scroll_to.bind(instance,offset))
@@ -731,6 +762,8 @@ func show_card(id: String):
 		look_preview = ""
 		game.bakery.show_look(sim.s.look)
 	dirty = false
+	scrolling = false
+	refresh_when_still = false
 	pending_scroll = -1
 	shift_time = null
 	patience = null
@@ -769,11 +802,11 @@ func show_card(id: String):
 	var tight: bool = id == "market" or hit>100 and ((id in ["menu","counter"] and sim.s.pastry_unlocked) or (id=="bulk" and sim.bulk_pending()))
 	var padding := 12 if tight else 20
 	var spacing := 10 if tight else 14
-	var bg := panel(LIGHT,32,25,padding,9)
+	var bg := panel(LIGHT,32,18 if id=="market" else 25,padding,9)
 	bg.mouse_filter = MOUSE_FILTER_STOP
 	var width := 552
 	if id in ["market","ad_debug","district","task","withdraw","notebook","memories","team","business","menu","store"]:
-		width = int(minf(area.size.x-36,1152 if id=="market" else 954))
+		width = int(minf(area.size.x-36,1420 if id=="market" else (1170 if id=="district" else 954)))
 	if id in ["bench","counter","welcome"]: width = 712
 	if id == "report" and sim.s.day >= 2: width = 644
 	if id in ["production_plan","mastery"] or (id=="pause" and sim.s.busy_unlocked): width = 632
@@ -781,13 +814,13 @@ func show_card(id: String):
 	center.add_child(bg)
 	var stack := vbox(spacing)
 	bg.add_child(stack)
-	var header := hbox(12)
+	var header := hbox(8 if id=="market" else 12)
 	stack.add_child(header)
 	if id in MARKS: header.add_child(Icon.new(id,50))
 	if id == "production_plan": header.add_child(Icon.new("shelf",50))
 	if id == "upgrade_oven": header.add_child(Icon.new("oven",50))
 	if id in ["report","welcome","ad_debug"]: header.add_child(Icon.new("sun",45))
-	if id == "menu" or shortcuts.has(id): header.add_child(Icon.new(id,54))
+	if id == "menu" or (shortcuts.has(id) and id != "market"): header.add_child(Icon.new(id,54))
 	if id in ["task","notebook","memories"]: header.add_child(Icon.new("goal",44,TEAL))
 	if id == "mastery": header.add_child(Icon.new("goal",46,TEAL))
 	var title: String = w.name_of(id)
@@ -796,8 +829,16 @@ func show_card(id: String):
 	if id == "report":
 		title = w.t("Gün %d  ·  Kapanış","Day %d  ·  Closing") % sim.s.day
 	var heading := txt(title,27 if id == "bulk" else 32,INK,sim.s.phase=="open" and width<680)
-	heading.size_flags_horizontal = SIZE_EXPAND_FILL
-	header.add_child(heading)
+	if id == "market":
+		if width >= 960: header.add_child(Icon.new(id,49))
+		if width >= 1110:
+			header.add_child(heading)
+		else:
+			heading.free()
+		Cards.Market.tabs(self,header)
+	else:
+		heading.size_flags_horizontal = SIZE_EXPAND_FILL
+		header.add_child(heading)
 	if sim.s.phase == "open" and not game.pause.manual:
 		var time_chip := panel(TEAL,18,12,5)
 		header.add_child(time_chip)
@@ -806,9 +847,6 @@ func show_card(id: String):
 	if id in ["business","team","store","market"]:
 		header.add_child(Icon.new("coin",36))
 		header.add_child(txt(str(sim.s.cash),26,TEAL))
-	if id == "market":
-		market_actions = hbox()
-		header.add_child(market_actions)
 	if id != "report":
 		var close := button("",back,"small","close")
 		close.size_flags_horizontal = SIZE_SHRINK_END
@@ -816,6 +854,9 @@ func show_card(id: String):
 		header.add_child(close)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = clampi(roundi(hit * 0.14),8,16)
+	scroll.scroll_started.connect(_scroll_started)
+	scroll.scroll_ended.connect(_scroll_ended)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	stack.add_child(scroll)
 	var compact: bool = (id == "report" and details and sim.s.daily.bulk_qty > 0) or (sim.s.pastry_unlocked and id in ["menu","counter"])
@@ -829,6 +870,11 @@ func show_card(id: String):
 		Cards.Market.ad_debug(self)
 	else:
 		Cards.build(self)
+	# Let the scroll container recognize a swipe even on the face of a
+	# button. NOTIFICATION_SCROLL_BEGIN cancels the pending release action.
+	for btn in body.find_children("*","BaseButton",true,false):
+		btn.mouse_filter = MOUSE_FILTER_PASS
+		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	var refresh := _fit_card.bind(body.get_instance_id(),2*(padding+spacing)+36)
 	header.minimum_size_changed.connect(refresh)
 	footer.minimum_size_changed.connect(refresh)
@@ -843,6 +889,8 @@ func choose(key: String):
 func commit(action: String, offer_day := 0, displayed_customer := -1):
 	if action == "sell" and (modal != "counter" or sim.s.queue.is_empty() or displayed_customer != sim.s.queue[0].id): return
 	if action == "upgrade_oven" and modal != "upgrade_oven": return
+	if action in ["wrapping","tray_cart"] and (modal != "market" or market_tab != "gear"
+			or game.commerce.overlay or game.commerce.activity != "" or game.store.blocked): return
 	if offer_day and (offer_day != sim.s.day or modal not in ["bulk","cancel_bulk"]): return
 	if not sim.act(action,recipe,offer_day):
 		game.sounds.play("error")

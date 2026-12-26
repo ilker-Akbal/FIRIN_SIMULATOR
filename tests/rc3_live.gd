@@ -141,6 +141,7 @@ func scroll_and_pause(seed: Dictionary):
 	check(is_equal_approx(left - sim.s.left, 0.2), "no catch-up")
 
 func diagnostics():
+	press("tab_more")
 	check(not c.qa_ads and not h.buttons.has("ad_debug"), "diagnostics hidden by default")
 	h.show_card("ad_debug")
 	h.visit("ad_debug")
@@ -203,6 +204,7 @@ func commerce(seed: Dictionary):
 	check(c.banner_code == 3 and h.buttons.has("retry_ads"), "failed banner is actionable")
 	press("retry_ads")
 	check(provider.count("banner") == banners + 2 and c.banner_state == "loading", "fresh banner request")
+	press("tab_packs")
 	press("remove_banners")
 	await send({"type":"purchase","product":"remove_banners","token":"simulated-test-token"})
 	check(c.owned("remove_banners") and c.reserve() == 0 and c.placement.is_empty(), "entitled player gets no banner")
@@ -210,6 +212,7 @@ func commerce(seed: Dictionary):
 	c.request("retry_ads")
 	var cash: int = sim.s.cash
 	var amount: int = sim.s.reward_offer.amount
+	press("tab_bonus")
 	press("reward")
 	var first: String = c.attempt
 	await send({"type":"closed","attempt":first})

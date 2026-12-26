@@ -338,6 +338,7 @@ func ui():
 	await send({"type":"ready","environment":"mock"})
 	await send({"type":"products","prices":{"neighborhood_orders":"QA1","remove_banners":"QA2"}})
 	await send({"type":"ads","allowed":true,"privacy":true})
+	press("tab_bonus")
 	var c=game.commerce
 	check(not c.placement.is_empty() and h.buttons.has("reward"),"banner slot and rewarded affordance")
 	for language in ["tr","en"]:

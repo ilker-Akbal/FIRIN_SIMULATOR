@@ -62,6 +62,7 @@ func ad_status(value: String) -> String:
 		"yes": return t("Evet","Yes")
 		"no": return t("Hayır","No")
 		"starting": return t("Başlatılıyor","Starting")
+		"blocked": return t("İzin adımında durdu","Blocked at consent")
 		"ready": return t("Hazır","Ready")
 		"requested": return t("İstek gönderildi","Requested")
 		"loaded": return t("Yüklendi","Loaded")

@@ -33,11 +33,14 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         consentChecked = false
         hideBanner()
         var issue = "consent"
+        var updating = action == "consent"
+        var formSucceeded = false
         do {
             if action == "consent" {
                 trace("UMP update requested")
                 // The player can leave while the network request is pending.
                 try await ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters())
+                updating = false
             }
             guard placement, let root = presenter, begin(action) else {
                 status(action, "unavailable")
@@ -52,36 +55,53 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
                 }
             }
             guard Self.current === self, placement else { status(action, "unavailable"); return }
+            formSucceeded = true
             consentChecked = true
             consentState()
-            trace(ConsentInformation.shared.canRequestAds ? "UMP canRequestAds true" : "UMP canRequestAds false")
-            if placement && ConsentInformation.shared.canRequestAds && !adSDKStarted {
-                adSDKStarted = true
-                adCheck("sdk", "starting")
-                let sdk = MobileAds.shared
-                sdk.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
-                sdk.requestConfiguration.coarseLocationCollectionEnabled = false
-                sdk.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
-                sdk.disableMediationInitialization()
-                _ = await sdk.start()
-                adSDKReady = true
-                adCheck("sdk", "ready")
-                trace("Google Mobile Ads started")
-            }
-            if ConsentInformation.shared.canRequestAds && !adSDKReady { issue = "sdk" }
         } catch {
-            if (error as NSError).domain == NSURLErrorDomain { issue = "network" }
+            let failure = error as NSError
+            let info = ConsentInformation.shared
+            // UMPRequestErrorCodeNetwork is 3 on the update request.
+            let networkFailure = failure.domain == NSURLErrorDomain || (updating && failure.code == 3)
+            if networkFailure { issue = "network" }
+            // A failed update can leave a valid previous UMP decision.
+            // A missing configuration can ALSO report canRequestAds=true.
+            // Never turn a configuration error, an unknown choice or a
+            // failed privacy-options change into permission.
+            let previousDecision = info.consentStatus == .obtained || info.consentStatus == .notRequired
+            consentChecked = updating && networkFailure && previousDecision && info.canRequestAds
             consentState()
-            adCheck("ump", "error \((error as NSError).code)")
-            trace("UMP failed code \((error as NSError).code)")
-            status(action, "error")
+            adCheck("ump", "error \(failure.code)")
+            trace("UMP failed code \(failure.code)")
+            if !consentChecked { status(action, "error") }
+        }
+        guard Self.current === self, placement else { status(action, "unavailable"); return }
+        let permitted = consentChecked && ConsentInformation.shared.canRequestAds
+        trace(permitted ? "UMP canRequestAds true" : "UMP cannot start ads")
+        if !permitted {
+            adCheck("sdk", "blocked")
+        } else if !adSDKStarted {
+            adSDKStarted = true
+            adCheck("sdk", "starting")
+            let sdk = MobileAds.shared
+            sdk.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
+            sdk.requestConfiguration.coarseLocationCollectionEnabled = false
+            sdk.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
+            sdk.disableMediationInitialization()
+            _ = await sdk.start()
+            adSDKReady = true
+            trace("Google Mobile Ads started")
+        }
+        if permitted {
+            if adSDKReady { adCheck("sdk", "ready") }
+            else { issue = "sdk" }
         }
         send("ads", [
             "allowed": adSDKReady && consentChecked && ConsentInformation.shared.canRequestAds,
             "issue": issue,
             "privacy": ConsentInformation.shared.privacyOptionsRequirementStatus == .required
         ])
-        if action == "privacy" && consentChecked { status(action, "success") }
+        if action == "privacy" && formSucceeded { status(action, "success") }
     }
 
     private func request() -> Request {

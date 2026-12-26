@@ -131,6 +131,33 @@ func _draw():
 				line(Vector2(24,18)+v*6,Vector2(24,18)+v*21,CREAM,4)
 			disk(24,18,5,DARK)
 			disk(24,17,4,GOLD)
+		"wrapping":
+			# A waxed paper parcel with a baker's twine bow.
+			box(5,17,38,27,5,DARK)
+			box(6,16,36,25,4,Color("ec9f4d"))
+			box(3,13,42,11,4,DARK)
+			box(3,12,42,9,4,Color("ffca76"))
+			box(20,13,8,28,1,BRICK)
+			line(Vector2(23,15),Vector2(23,39),Color("f67b55"),2)
+			for x in [16,32]:
+				draw_circle(Vector2(x,9),5,BRICK,false,4,true)
+				line(Vector2(x,14),Vector2(24,13),BRICK,3)
+			disk(24,12,4,Color("9c372c"))
+			disk(24,11,3,GOLD)
+		"tray_cart":
+			for x in [15,37]:
+				disk(x,40,5,Color("1d4750"))
+				disk(x,40,2,CREAM)
+			line(Vector2(4,8),Vector2(10,8),DARK,4)
+			box(8,6,4,30,2,LEAF)
+			box(38,17,4,19,2,LEAF)
+			for y in [17,32]:
+				for x in [17,26,35]:
+					box(x-5,y-7,10,9,4,BRICK)
+					box(x-5,y-8,10,7,3,GOLD)
+					line(Vector2(x,y-7),Vector2(x-1,y-5),CREAM,2)
+				box(7,y,37,5,2,Color("17544e"))
+				box(7,y,37,3,1,Color("56b49b"))
 		"remove_banners":
 			box(2,8,44,34,6,Color("184749"))
 			box(4,9,40,28,4,Color("7ec6b0"))

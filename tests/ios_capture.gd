@@ -81,7 +81,9 @@ func capture(name: String, modal: String):
 	check(h.modal == modal and safe.grow(1).encloses(content.get_global_rect()),
 		"%s within safe area, reserved height %.1f" % [name,slot])
 	if modal in ["market","report"] and game.commerce.bridge != null:
-		check(slot > 0, name+" ad slot reserved")
+		var commerce = game.commerce
+		var eligible: bool = sim.s.day >= 2 and commerce.ads_allowed and not commerce.owned(BANNERS) and commerce.banner_state not in ["failed","size"]
+		check(slot > 0 if eligible else slot == 0, name+" ad slot follows availability")
 	if DisplayServer.get_name() == "headless": return
 	var shot := get_viewport().get_texture().get_image()
 	if shot.save_png("user://ios-"+name+".png") != OK: check(false,"Screenshot "+name)
@@ -167,6 +169,7 @@ func native_cancellations():
 		await get_tree().process_frame
 	var action: String = ProjectSettings.get_setting("firin_qa/dialog")
 	if action == "reward":
+		press("tab_bonus")
 		check(c.ads_allowed and h.buttons.has("reward"),"demo reward available with consent")
 		if errors: return
 		press("reward")
@@ -174,7 +177,9 @@ func native_cancellations():
 		# screen independently of the render loop behind the fullscreen ad.
 		await get_tree().create_timer(60).timeout
 		return
-	var fresh: bool = c.environment == "" and not c.overlay and h.buttons.has("restore")
+	if action == "restore": press("tab_more")
+	var fresh: bool = c.environment == "" and not c.overlay
+	if action == "restore": fresh = fresh and h.buttons.has("restore")
 	if action == "buy": fresh = fresh and c.prices.has(PACK) and h.buttons.has(PACK)
 	check(fresh,"StoreKit action available before first purchase")
 	if not fresh: return
@@ -272,12 +277,14 @@ func native_screens():
 				elif not c.querying:
 					check(not h.buttons.has(key) and h.buttons.has("products"),lang+" unavailable "+key+" offers retry only")
 		await capture(lang+"-store","market")
-		# Anchor to the second tile, not a percentage of the variable-height list.
-		var tile: Control = h.body.get_node("Products")
-		h.body.get_parent().scroll_vertical = int(tile.position.y)
+		# Capture the purchase actions as well on devices with a shorter safe area.
+		var products: Control = h.body.get_node("Products")
+		var scroll: ScrollContainer = h.body.get_parent()
+		scroll.scroll_vertical = maxi(0,ceili(products.get_rect().end.y-scroll.size.y))
 		await capture(lang+"-banners","market")
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		if OS.has_feature("ios") and lang=="tr":
+			press("tab_more")
 			check(c.qa_ads and h.buttons.has("ad_debug"),"internal-only ad diagnostics")
 			press("ad_debug")
 			await capture("tr-ad-debug","ad_debug")
@@ -367,6 +374,7 @@ func simulated_checks():
 		await simulated_event({"type":"overlay","active":false})
 		check(c.status == result and not c.owned(PACK) and not sim.neighborhood_owned and not game.pause.native,
 			"mock "+result+" grants no rights, native pause cleared")
+	press("tab_more")
 	press("restore")
 	await simulated_event({"type":"overlay","active":true})
 	await simulated_event({"type":"status","action":"restore","status":"cancelled"})
@@ -374,6 +382,7 @@ func simulated_checks():
 	check(c.status == "cancelled" and not game.pause.native and not c.owned(PACK),"mock restore cancellation releases pause")
 	await simulated_event({"type":"purchase","product":PACK,"token":"unbound"})
 	check(not provider.commands.has("finish") and not c.owned(PACK),"unbound callback ignored")
+	press("tab_packs")
 	press(PACK)
 	await simulated_event({"type":"ready","environment":"mock"})
 	await simulated_event({"type":"purchase","product":PACK,"token":"qa"})
@@ -402,6 +411,7 @@ func simulated_checks():
 	h.visit("market")
 	var cash: int = sim.s.cash
 	var amount: int = sim.s.reward_offer.amount
+	press("tab_bonus")
 	press("reward")
 	var first: String = c.attempt
 	await simulated_event({"type":"closed","attempt":first})
@@ -411,6 +421,7 @@ func simulated_checks():
 	for kind in ["earned","earned","closed"]:
 		await simulated_event({"type":kind,"attempt":c.attempt})
 	check(sim.s.cash == cash+amount and sim.s.reward_offer.is_empty(),"mock earned pays exactly once")
+	press("tab_more")
 	press("restore")
 	await simulated_event({"type":"rights","complete":true,"products":[PACK,BANNERS]})
 	await simulated_event({"type":"status","action":"restore","status":"success"})

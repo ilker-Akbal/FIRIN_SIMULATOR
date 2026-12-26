@@ -185,7 +185,7 @@ static func start_service(s: Dictionary) -> bool:
 		return false
 	# The reserved item stays on the physical shelf until hand-off.
 	var front: Dictionary = s.queue[0]
-	s.service = {"id": front.id, "recipe": front.recipe, "left": B.SERVICE}
+	s.service = {"id": front.id, "recipe": front.recipe, "left": B.checkout_time(s, true)}
 	return true
 
 

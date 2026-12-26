@@ -1,4 +1,5 @@
 extends RefCounted
+const B = preload("res://scripts/balance.gd")
 const N = preload("res://scripts/neighborhood.gd")
 const Icon = preload("res://scripts/icon.gd")
 
@@ -48,85 +49,149 @@ static func price(h, box, key: String):
 		else:
 			text(h,state(h.w,c.product_status if c.product_status!="" else "unavailable"),false,box)
 
-static func _product(h, parent, key: String, title: String, detail: String):
-	var pack := key == "neighborhood_orders"
-	var panel = h.panel(h.PALE if pack else Color("dbf0dd"),20,15,12)
+static func switch_tab(h, key: String):
+	if h.modal != "market" or h.game.commerce.overlay or key == h.market_tab: return
+	var c = h.game.commerce
+	if c.activity != "": return
+	if c.status != "save_error": c.status = ""
+	h.market_tab = key
+	h.show_card("market")
+
+static func tabs(h,header):
+	var w = h.w
+	var tabs_row = h.hbox(6)
+	tabs_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(tabs_row)
+	var reward_title: String = w.t("Ödül","Reward")
+	var offer: Dictionary = h.sim.s.reward_offer
+	if h.game.commerce.bridge != null and not offer.is_empty():
+		reward_title += " +%d" % offer.amount
+	var labels := {"packs":w.t("Paketler","Packs"), "gear":w.t("Ekipman","Gear"),
+		"bonus":reward_title, "more":w.t("Diğer","More")}
+	for key in labels:
+		var selected: bool = key == h.market_tab
+		var button = h.button(labels[key],switch_tab.bind(h,key),"main" if selected else "soft","tab_"+key)
+		button.add_theme_font_size_override("font_size",21 if h.area.size.x>=1040 else 18)
+		button.custom_minimum_size.x = h.hit
+		tabs_row.add_child(button)
+
+static func _shelf(h):
+	var row = h.hbox(18) if h.area.size.x >= 840 else h.vbox(14)
+	row.name = "Products"
+	h.body.add_child(row)
+	return row
+
+static func _card(h, parent, icon: String, tint: Color, title: String, detail: String):
+	var wide: bool = h.area.size.x >= 1100
+	var panel = h.panel(tint,24,22 if wide else 15,18 if wide else 13)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(panel)
-	var col = h.vbox(8)
+	var col = h.vbox(16 if wide else 10)
 	panel.add_child(col)
-	var row = h.hbox(12)
+	var row = h.hbox(16 if wide else 10)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size.y = 146 if wide else 123
 	col.add_child(row)
-	row.add_child(Icon.new("business" if pack else key,64))
-	var info = h.vbox(2)
+	row.add_child(Icon.new(icon,88 if wide else 58))
+	var info = h.vbox(5)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
-	info.add_child(h.txt(title,24,h.INK,true))
-	info.add_child(h.txt(detail,20,h.SOFT,true,false))
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	price(h,col,key)
+	info.add_child(h.txt(title,27 if wide else 23,h.INK,true))
+	info.add_child(h.txt(detail,21 if wide else 19,h.SOFT,true,false))
+	return col
 
-static func _ad_status(h):
-	var c = h.game.commerce
+static func _packs(h):
 	var w = h.w
-	var issue := ""
-	if c.ads_issue == "consent":
-		issue = w.t("Reklam izni doğrulanamadı.","Ad consent could not be confirmed.")
-	elif c.ads_issue == "network":
-		issue = w.t("Reklam ağına bağlanılamadı.","Could not connect to the ad network.")
-	elif c.ads_issue == "sdk":
-		issue = w.t("Reklam hizmeti başlatılamadı.","Ad service could not start.")
-	elif not c.owned("remove_banners"):
-		if c.banner_state == "size":
-			text(h,w.t("Banner için yeterli alan yok.","Not enough space for a banner."))
-		elif c.banner_state == "failed":
-			issue = w.t("Banner yüklenemedi.","Banner could not load.")
-			if c.banner_code >= 0: issue += w.t(" Kod %d"," Code %d") % c.banner_code
-	if not issue.is_empty():
-		var row = h.hbox()
-		h.body.add_child(row)
-		text(h,issue,false,row)
-		service(h,row,"retry_ads",w.t("Reklamları tekrar dene","Retry ads"))
+	var c = h.game.commerce
+	var shelf = _shelf(h)
+	var pack = _card(h,shelf,"business",h.PALE,w.name_of("district"),
+		w.t("12 yeni mahalle göreviyle üç hatıra kazan. Kalıcı paket.","Unlock 12 extra orders and earn three keepsakes. Permanent pack."))
+	if c.owned("neighborhood_orders"):
+		pack.add_child(h.button(w.t("✓  Görevlere git","Owned  ·  View orders"),h.visit.bind("district","S"),"main","district"))
+	else:
+		price(h,pack,"neighborhood_orders")
+	var banner = _card(h,shelf,"remove_banners",Color("dbf0dd"),w.t("Bannerları Kaldır","Remove Banner Ads"),
+		w.t("Mağaza ve gün sonu bannerları kalıcı olarak kalkar. Ödüllü reklamlar isteğe bağlıdır.","Hide store and daily report banners permanently. Rewarded ads stay optional."))
+	price(h,banner,"remove_banners")
+	if c.bridge == null:
+		text(h,w.t("Bu cihazda gerçek parayla alışveriş yapılamıyor. Ekipmanları oyun parasıyla alabilirsin.","Real-money purchases are unavailable here. Use coins to buy gear."))
+	elif not c.querying and c.prices.size() < 2:
+		service(h,h.body,"products",w.t("Fiyatları yenile","Reload prices"))
+
+static func _gear(h):
+	var w = h.w
+	var shelf = _shelf(h)
+	for key in ["wrapping","tray_cart"]:
+		var wrapping: bool = key == "wrapping"
+		var box = _card(h,shelf,key,Color("ffe6cf") if wrapping else Color("dceef6"),
+			w.t("Paketleme seti","Wrapping kit") if wrapping else w.t("Tepsi arabası","Tray cart"),
+			w.t("Kasada senin ve kasiyerin servis süresi %25 kısalır.","Cuts your checkout time and the cashier’s by 25%.") if wrapping else
+			w.t("Fırından rafa taşıma süresi senin ve çırağın için %25 kısalır.","You and the assistant take 25% less time to move trays from oven to shelf."))
+		var spec: Dictionary = B.INVESTMENTS[key]
+		if h.sim.s[key]:
+			text(h,w.t("✓  Kullanımda","✓  In use"),true,box)
+			continue
+		var reason: String = h.sim.reason(key)
+		var label := ""
+		if h.sim.normal_sales() < spec.sales:
+			label = w.t("%d / %d satış","%d / %d sales") % [h.sim.normal_sales(),spec.sales]
+		elif reason == "money":
+			label = w.t("%d eksik","Short by %d") % (spec.cost - h.sim.s.cash)
+		elif reason in ["not_prep","closed"]:
+			label = w.t("Hazırlıkta","During prep")
+		elif reason != "":
+			label = w.t("İş bitince","After work")
+		else:
+			label = w.t("Satın al","Buy")
+		label += w.t("  ·  %d para","  ·  %d coins") % spec.cost
+		var btn = h.button(label,h.commit.bind(key),"main",key)
+		btn.add_theme_font_size_override("font_size",21)
+		btn.disabled = reason != "" or h.game.store.blocked or h.game.commerce.activity != "" or h.game.commerce.overlay
+		box.add_child(btn)
+
+static func _bonus(h):
+	var w = h.w
+	var c = h.game.commerce
+	var offer: Dictionary = h.sim.s.reward_offer
+	var available: bool = c.bridge != null and not offer.is_empty()
+	var title: String = w.t("Gün sonu ödülü","Daily bonus")
+	var message: String = w.t("İkinci günden itibaren satış yaptığın günlerde reklam izleyerek satış başına 1, toplamda en fazla 24 para kazanabilirsin.","From day 2, finish a day with sales and watch an optional ad to earn one coin per sale, up to 24.")
+	if c.bridge == null:
+		message = w.t("Bu cihazda reklam hizmeti yok. Oynamaya devam edebilirsin.","Ads aren't supported on this device. You can keep playing.")
+	elif available:
+		title = w.t("%d. günün ödülü  ·  +%d para","Day %d bonus  ·  +%d coins") % [offer.day,offer.amount]
+		message = w.t("Ödülü almak için reklamı sonuna kadar izle. İstersen daha sonra dönebilirsin.","Watch the ad to the end for your reward, or come back later.") if c.ads_allowed else w.t("Reklam şu an hazır değil. Ödülün seni bekliyor.","No ad is available right now. Your bonus is saved.")
+	var box = _card(h,h.body,"coin",h.PALE,title,message)
+	if available and c.ads_allowed:
+		service(h,box,"reward",w.t("Reklam izle  ·  +%d","Watch ad  ·  +%d") % offer.amount,"","main")
+
+static func _more(h):
+	var w = h.w
+	var c = h.game.commerce
+	var row = h.hbox()
+	h.body.add_child(row)
+	if c.bridge != null:
+		service(h,row,"restore",w.t("Satın alımları geri yükle","Restore purchases"))
+		if h.sim.s.day >= 2 and c.needs_privacy:
+			service(h,row,"privacy",w.t("Gizlilik tercihleri","Privacy options"))
+	else:
+		text(h,w.t("Satın alma hizmeti bu cihazda kullanılamıyor.","Purchases are not supported on this device."),false,row)
+	text(h,w.t("Kalıcı paketlerini aynı mağaza hesabıyla geri yükleyebilirsin. Ekipmanlar oyun kaydında saklanır.","Restore permanent packs with the same store account. Gear stays in your game save."))
+	if c.qa_ads:
+		var debug_row = h.hbox()
+		h.body.add_child(debug_row)
+		debug_row.add_child(h.button(w.name_of("ad_debug")+"  ·  TEST",h.visit.bind("ad_debug"),"soft","ad_debug"))
+		if h.sim.s.day >= 2 and (c.ads_issue != "" or c.banner_state in ["size","failed"]):
+			service(h,debug_row,"retry_ads",w.t("Reklamları tekrar dene","Retry ads"))
 
 static func market(h):
-	var w = h.w
+	match h.market_tab:
+		"gear": _gear(h)
+		"bonus": _bonus(h)
+		"more": _more(h)
+		_: _packs(h)
 	var c = h.game.commerce
-	var s: Dictionary = h.sim.s
-	var offer: Dictionary = s.reward_offer
-	if c.bridge == null:
-		text(h,w.t("Bu platformda satın alma ve reklam hizmetleri desteklenmiyor. Ücretsiz görevleri oynayabilirsin.","Purchases and ads aren’t supported on this platform. Free orders are available."))
-	elif not offer.is_empty() and c.ads_allowed and h.area.size.x >= 855 and h.hit >= 95:
-		# Keep both price buttons visible above the banner on shorter displays.
-		service(h,h.market_actions,"reward",w.t("Reklam izle  ·  +%d","Watch ad  ·  +%d") % offer.amount,"","main")
-	elif not offer.is_empty():
-		var row = h.hbox()
-		h.body.add_child(row)
-		row.add_child(Icon.new("coin",40))
-		var info = h.txt(w.t("%d. günün ödülü  ·  +%d para","Day %d bonus  ·  +%d coins") % [offer.day,offer.amount],22,h.TEAL,true)
-		row.add_child(info)
-		if c.ads_allowed:
-			service(h,row,"reward",w.t("Reklam izle  ·  +%d","Watch ad  ·  +%d") % offer.amount,"","main")
-		else:
-			text(h,w.t("Reklam hazır değil. Ödül teklifin korunuyor.","Ad unavailable. Your offer is saved."),false,row)
-	else:
-		text(h,w.t("2. günden itibaren gün sonunda isteğe bağlı reklam ödülü alabilirsin. Satış başına 1, en çok 24 para.","From day 2, close a day with sales to unlock an optional ad reward. Earn 1 coin per sale, up to 24."))
-	var products = h.hbox(12) if h.area.size.x >= 840 else h.vbox(12)
-	products.name = "Products"
-	h.body.add_child(products)
-	_product(h,products,"neighborhood_orders",w.name_of("district"),w.t("3 ücretsiz göreve 12 yeni görev ekle. 3 hatıra kazan. Kalıcı paket.","Add 12 orders to the 3 free ones. Earn 3 keepsakes. Permanent pack."))
-	_product(h,products,"remove_banners",w.t("Bannerları Kaldır","Remove Banner Ads"),w.t("Mağaza ve gün sonu bannerları kalıcı olarak kalkar. Ödüllü reklamlar isteğe bağlıdır.","Permanently hide store and report banners. Rewarded ads stay optional."))
-	if c.bridge != null and s.day >= 2: _ad_status(h)
-	var links = h.hbox()
-	h.body.add_child(links)
-	links.add_child(h.button(w.t("Görevlere git","See orders"),h.visit.bind("district"),"soft","district"))
-	if c.bridge != null:
-		service(h,links,"restore",w.t("Satın alımları geri yükle","Restore purchases"))
-		if s.day >= 2 and c.needs_privacy: service(h,links,"privacy",w.t("Gizlilik tercihleri","Privacy options"))
-		if not c.querying and c.prices.size() < 2:
-			service(h,h.body,"products",w.t("Ürünleri tekrar yükle","Reload products"))
-	if c.qa_ads:
-		h.body.add_child(h.button(w.name_of("ad_debug")+"  ·  TEST",h.visit.bind("ad_debug"),"soft","ad_debug"))
-	if c.status != "": text(h,state(w,c.status),true,h.footer)
+	if c.status != "": text(h,state(h.w,c.status),true,h.footer)
 
 static func ad_debug(h):
 	var c = h.game.commerce
@@ -153,6 +218,8 @@ static func ad_debug(h):
 		if key == "cached": result = "yes" if c.owned("remove_banners") else "no"
 		var value = h.txt(w.ad_status(result),20,h.RUST if result.begins_with("failed") or result.begins_with("error") else h.TEAL,true)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if key == "ump" and result == "error 4":
+			value.text = w.t("Yapılandırma hatası · 4","Configuration error · 4")
 		row.add_child(value)
 	text(h,w.t("Mağazadan çıkınca banner gizlenir. Bu ekran son sonuçları gösterir ve reklam isteği göndermez.","Leaving the store hides the banner. This screen shows the latest results without requesting ads."))
 	text(h,w.t("Son sorguda hak görülmemesi, satın alma olmadığını kanıtlamaz.","An empty entitlement check does not rule out a purchase."))
@@ -178,17 +245,41 @@ static func district(h):
 	h.body.add_child(row)
 	for key in ["F","S","W","G"]:
 		row.add_child(h.button(chapter_name(w,key),change_chapter.bind(h,key),"main" if h.chapter == key else "soft","chapter_"+key))
-	text(h,w.t("12 satıştan sonraki hazırlıkta bir iş seç. Günde bir mahalle veya kafe siparişi alabilirsin.","Choose one job during prep after 12 sales. Take one neighborhood or café order per day."))
-	if h.chapter != "F":
-		text(h,w.t("Paket  ·  Final hatırası  ·  ","Pack  ·  Final keepsake  ·  ")+N.MEMORIES[h.chapter][w.lang],true)
+	if h.sim.normal_sales() < 12:
+		text(h,w.t("İlk iş için %d / 12 satış","First order  ·  %d / 12 sales") % h.sim.normal_sales(),true)
+	elif h.chapter == "F":
+		text(h,w.t("Hazırlıkta günde bir mahalle veya kafe siparişi seç.","Choose one neighborhood or café order per day during prep."))
+	else:
+		var badge: String = w.t("Final ödülü","Final keepsake") if h.sim.neighborhood_owned else w.t("Paket gerekli","Pack required")
+		text(h,badge+"  ·  "+N.MEMORIES[h.chapter][w.lang],true)
 	for key in N.ORDERS:
 		if key[0] != h.chapter: continue
-		var label: String = key+"   ·   "+N.ORDERS[key][w.lang]
-		if s.order.get("id") == key and h.sim.order_pending(): label += w.t("    •  Aktif","    •  Active")
-		elif key in s.stamps: label += w.t("    •  Damgalı","    •  Stamped")
+		var entry: Dictionary = N.ORDERS[key]
+		var caption: String = w.t("%d teslimat","%d deliveries" if entry.stages.size() > 1 else "%d delivery") % entry.stages.size()
+		var action: String = w.t("İncele","View")
+		var active: bool = s.order.get("id") == key and h.sim.order_pending()
 		var previous := N.previous(key)
-		if previous != "" and previous not in s.stamps: label += w.t("    ·  Önce ","    ·  First ")+previous
-		h.body.add_child(h.button(label,h.visit.bind("task",key),"soft",key))
+		if active:
+			caption = w.t("Aktif  ·  %d / %d teslimat","Active  ·  %d / %d deliveries") % [s.order.stage,entry.stages.size()]
+			action = w.t("Devam et","Continue")
+		elif key in s.stamps:
+			caption = w.t("✓  Damgalı","✓  Stamped")
+		elif previous != "" and previous not in s.stamps:
+			caption = w.t("Önce ","First ")+previous
+		var panel = h.panel(Color("d9f2e3") if active else h.PALE,18,16,9)
+		h.body.add_child(panel)
+		var line = h.hbox(14)
+		panel.add_child(line)
+		line.add_child(Icon.new("master_baker" if entry.final else ("loaf" if key[0]=="F" else "business"),46))
+		var info = h.vbox(2)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(info)
+		info.add_child(h.txt(key+"  ·  "+entry[w.lang],23,h.INK,true))
+		info.add_child(h.txt(caption,19,h.TEAL,true,false))
+		var btn = h.button(action,h.visit.bind("task",key),"main",key)
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		btn.custom_minimum_size.x = clampf(h.area.size.x*0.20,172,228)
+		line.add_child(btn)
 	var extras = h.hbox(8)
 	h.footer.add_child(extras)
 	extras.add_child(h.button(w.name_of("memories")+"  ·  %d / 3" % s.memories.size(),h.visit.bind("memories"),"soft","memories"))

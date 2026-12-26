@@ -98,7 +98,7 @@ func _assistant_pose(s: Dictionary, dt: float) -> void:
 	assistant.visible = on_shift
 	second_tray.visible = assistant.visible and s.get("transfer",0.0) > 0
 	if not assistant.visible: return
-	var progress := 1.0 - float(s.get("transfer", 0.0)) / Balance.TRANSFER
+	var progress := 1.0 - float(s.get("transfer", 0.0)) / Balance.shelf_time(s)
 	if second_tray.visible:
 		var approach := smoothstep(0, 0.25, progress)
 		var pickup := smoothstep(0.23, 0.33, progress)
@@ -154,13 +154,13 @@ func sync(s: Dictionary, dt: float) -> void:
 	cashier.visible = staffed
 	parcel.visible = staffed and not service.is_empty()
 	if staffed:
-		_cashier_pose(service, dt)
+		_cashier_pose(service, dt, Balance.checkout_time(s,true))
 	_baker_pose(s.player, s.job, dt, s.get("assistant",false))
 	_customers(s.queue, dt)
 	last_pose = pose
 
 
-func _cashier_pose(service: Dictionary, dt: float) -> void:
+func _cashier_pose(service: Dictionary, dt: float, duration: float) -> void:
 	# The gesture follows the very same countdown on load and after pausing.
 	# This decorative parcel represents no additional inventory.
 	if not cashier.position.is_equal_approx(CASHIER_SPOT):
@@ -171,7 +171,7 @@ func _cashier_pose(service: Dictionary, dt: float) -> void:
 	if service.is_empty():
 		cashier.animate(dt, 0.17, 0, "idle")
 		return
-	var t := clampf(1.0 - service.left / Balance.SERVICE, 0, 1)
+	var t := clampf(1.0 - service.left / duration, 0, 1)
 	cashier.animate(dt, 0.09, 0, "checkout", t)
 	var slide := smoothstep(0.49, 0.95, t)
 	parcel.position = Vector3(1.99, 1.079, 2.47 + slide * 0.53)

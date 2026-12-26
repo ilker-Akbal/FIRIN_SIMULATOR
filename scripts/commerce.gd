@@ -25,7 +25,7 @@ const QA_STATES := {
 	"rights":["checking","owned","revoked","none","unknown"],
 	"ump":["unknown","required","obtained","not_required","error"],
 	"can_request":["yes","no"],
-	"sdk":["starting","ready"],
+	"sdk":["starting","ready","blocked"],
 	"banner":["requested","loaded","visible","size","failed","removed"],
 	"reward":["requested","loaded","visible","earned","closed","cancelled","timeout","failed"]
 }
@@ -88,6 +88,9 @@ func load_prices():
 	_send({"type":"products"})
 
 func reserve() -> float:
+	# Keep the slot stable while an eligible native request is loading.
+	# No invisible ad strip below a disabled or failed placement.
+	if not ads_allowed or banner_state in ["failed","size"]: return 0
 	if bridge == null or game.sim.s.day < 2 or owned("remove_banners") or game.hud.modal not in ["market","report"]:
 		return 0
 	if OS.has_feature("ios"):
@@ -99,17 +102,21 @@ func reserve() -> float:
 	return maxf(0.15 * game.hud.area.size.y,game.hud.hit * 1.17) + 30
 
 func _hide_banner():
-	if placement.is_empty(): return
-	placement = {}
 	banner_state = ""
 	banner_code = -1
+	if placement.is_empty(): return
+	placement = {}
 	_send({"type":"banner","show":false})
 
 func _banner():
+	if banner_state in ["failed","size"] and in_slot and not owned("remove_banners"):
+		return # Retry only on a new visit, or via an explicit internal QA retry.
 	var slot := reserve()
 	if slot <= 0 or suspended or not ads_allowed or overlay or activity != "" or game.pause.unfocused:
 		_hide_banner()
 		return
+	# Defer a first request until the scrolling UI can reserve its space.
+	if game.hud.scrolling and placement.is_empty(): return
 	var safe: Rect2 = game.hud.area
 	var transform: Transform2D = game.get_viewport().get_screen_transform()
 	var rect := Rect2i(transform * Rect2(Vector2(safe.position.x,safe.end.y-slot+30),Vector2(safe.size.x,slot-30)))
@@ -125,7 +132,7 @@ func request(action: String, product := ""):
 	var msg := {"type":action}
 	match action:
 		"retry_ads":
-			if not in_slot or suspended: return
+			if not qa_ads or not in_slot or suspended or (consent_started and not ads_allowed): return
 			_hide_banner()
 			if not ads_allowed:
 				ads_issue = ""
@@ -256,8 +263,11 @@ func _receive(raw: String):
 			if placement.is_empty() or event.get("status") not in ["visible","failed","size"]: return
 			banner_state = event.status
 			banner_code = int(event.get("code",-1))
+			if banner_state in ["failed","size"]:
+				placement = {}
+				_send({"type":"banner","show":false})
 		"ads":
-			ads_allowed = event.get("allowed",false)
+			ads_allowed = event.get("allowed",false) == true
 			needs_privacy = event.get("privacy",false)
 			ads_issue = "" if ads_allowed else str(event.get("issue","consent"))
 			if not ads_allowed: consent_started = false

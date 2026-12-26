@@ -8,7 +8,7 @@ const Looks := preload("res://scripts/looks.gd")
 const Production := preload("res://scripts/production.gd")
 const Customers := preload("res://scripts/customers.gd")
 const N := preload("res://scripts/neighborhood.gd")
-const VERSION := 10
+const VERSION := 11
 const NEW_COSTS := {"waste": 0, "waste_cost": 0, "rebates": 0}
 const STORE_ENVIRONMENTS := ["play_test", "play", "apple_sandbox", "apple", "mock"]
 const STORE_PRODUCTS := ["remove_banners", "neighborhood_orders"]
@@ -38,6 +38,7 @@ var s := {
 	"mastery_day": 0, "mastery_seen": false,
 	"owned_looks": [Looks.DEFAULT], "look": Looks.DEFAULT, "look_seen": false,
 	"cashier": false, "service": {},
+	"wrapping": false, "tray_cart": false,
 	"shoes": false, "mixer": false, "hire_cashier": false, "hire_assistant": false,
 	"assistant": false, "transfer": 0.0,
 	"bulk": {}, "bulk_seen": false,
@@ -336,6 +337,7 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 		if s.phase != "prep": return "not_prep"
 		if action == "hire_assistant" and not s.hire_cashier: return "need_cashier"
 		if action == "mixer" and not s.bench.is_empty(): return "bench_full"
+		if action == "tray_cart" and s.job.get("action") == "shelve": return "busy"
 		return "money" if s.cash < spec.cost else ""
 	if action in ["assistant_on", "assistant_off"]:
 		if s.phase != "prep": return "not_prep"
@@ -548,7 +550,7 @@ func act(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -
 			_notices.append("oven_upgraded")
 		"open":
 			_open()
-		"shoes", "mixer", "hire_cashier", "hire_assistant":
+		"shoes", "mixer", "hire_cashier", "hire_assistant", "wrapping", "tray_cart":
 			var cost: int = B.INVESTMENTS[action].cost
 			s.cash -= cost
 			s.daily.investment += cost
@@ -611,9 +613,12 @@ func _finish_stage() -> void:
 	if task.stage == "walk":
 		if task.action in ["bake", "shelve"]:
 			var dest := "oven" if task.action == "bake" else "shelf"
-			_job(task.action, task.recipe, "carry", dest, _travel(dest, true))
+			var travel := _travel(dest, true)
+			if task.action == "shelve": travel = B.shelf_time(s, travel)
+			_job(task.action, task.recipe, "carry", dest, travel)
 		else:
 			var duration: float = s.bench.left if task.action == "prepare" else B.WORK[task.action]
+			if task.action == "sell": duration = B.checkout_time(s, false)
 			_job(task.action, task.recipe, "work", s.player, duration)
 		return
 	if task.action == "buy" and task.stage == "work":
@@ -771,7 +776,7 @@ func step(dt: float) -> void:
 		if (running and s.assistant and not s.rescue and s.transfer <= 0
 				and s.oven.get("left", 1.0) <= 0 and s.job.get("action") != "shelve"
 				and shelf_count() + B.BATCH <= capacity()):
-			s.transfer = B.TRANSFER
+			s.transfer = B.shelf_time(s)
 		var heating: bool = s.oven.get("left", 0.0) > 0.0
 		var busy: bool = not s.job.is_empty()
 		if not (running or heating or busy):
@@ -914,6 +919,8 @@ func restore(data: Variant, version := VERSION) -> bool:
 		copy.merge({"profile": "", "plan": [], "cashier": false, "service": {},
 			"profile_seen": false, "cashier_seen": false}, true)
 		copy.daily.wages = 0
+	if version < 11:
+		copy.merge({"wrapping":false, "tray_cart":false}, true)
 	if version < 10:
 		if not copy.get("daily") is Dictionary or not copy.get("sold") is Dictionary: return false
 		if not _counts(copy.sold, B.RECIPES.keys()) or not copy.get("cashier") is bool: return false
@@ -1100,7 +1107,7 @@ func _valid(d: Dictionary, legacy: bool) -> bool:
 	if d.cashier and not d.hire_cashier: return false
 	if not d.assistant is bool or (d.assistant and not d.hire_assistant): return false
 	if d.hire_assistant and not d.hire_cashier: return false
-	if not _timer(d, "transfer") or d.transfer > B.TRANSFER: return false
+	if not _timer(d, "transfer") or d.transfer > B.shelf_time(d): return false
 	if d.transfer > 0 and (not d.assistant or d.phase != "open" or d.rescue
 			or d.oven.get("left") != 0 or d.job.get("action") == "shelve"
 			or _normal_total(d.shelf) + B.BATCH > (B.NEW_CAPACITY if d.upgraded else B.BASE_CAPACITY)): return false
@@ -1116,7 +1123,7 @@ func _valid(d: Dictionary, legacy: bool) -> bool:
 			return false
 		previous = customer.id
 	if not d.service.is_empty():
-		if not d.cashier or d.rescue or not _timer(d.service) or d.service.left <= 0 or d.service.left > B.SERVICE:
+		if not d.cashier or d.rescue or not _timer(d.service) or d.service.left <= 0 or d.service.left > B.checkout_time(d, true):
 			return false
 		if not _valid_order(d, d.service):
 			return false

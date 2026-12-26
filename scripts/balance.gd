@@ -59,6 +59,8 @@ const TRANSFER := 2.8
 const WHOLESALE := 3
 const REBATE := 6
 const INVESTMENTS := {
+	"wrapping": {"cost": 90, "sales": 18},
+	"tray_cart": {"cost": 150, "sales": 48},
 	"shoes": {"cost": 65, "sales": 12},
 	"mixer": {"cost": 110, "sales": 24},
 	"hire_cashier": {"cost": 125, "sales": CASHIER_UNLOCK},
@@ -113,6 +115,15 @@ const POSITIONS := {
 const WALK_SPEED := 2.7
 const CARRY_SPEED := 2.1
 const WORK := {"sell": 0.8, "buy": 1.1, "upgrade": 1.3}
+
+
+# Apply the same times to the simulation, validation and character motion.
+static func checkout_time(state: Dictionary, staffed: bool) -> float:
+	return (SERVICE if staffed else WORK.sell) * (0.75 if state.get("wrapping",false) else 1.0)
+
+
+static func shelf_time(state: Dictionary, seconds: float = TRANSFER) -> float:
+	return seconds * (0.75 if state.get("tray_cart",false) else 1.0)
 
 
 static func recipe(key: String) -> Dictionary:
