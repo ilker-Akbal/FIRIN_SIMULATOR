@@ -25,6 +25,10 @@ static func _profile_counts(s: Dictionary) -> Array:
 	if s.pastry_unlocked and s.menu.pogaca: selected.append("pogaca")
 	if not s.busy_day:
 		return B.PROFILES[s.profile]["+".join(selected)]
+	# With a two-tray shelf 8/8/8 needs six whole trays. The last one
+	# could only fit *after* all 24 sales. Keep a mixed 24 in five trays.
+	if not s.upgraded and s.profile == "balanced" and selected.size() == 3:
+		return [9, 9, 6]
 	var counts: Array = B.BUSY_POTENTIAL[s.profile].duplicate()
 	var recipes := B.RECIPES.keys()
 	var total := 0
@@ -70,23 +74,54 @@ static func preview(s: Dictionary) -> Array:
 				if score[k] > score[next]: next = k
 			plan.append(recipes[next])
 			score[next] -= total
-	# On a full two-tray display let the baker make room for the third
-	# recipe. Only change the order, never the quotas or an open shift.
-	if not s.upgraded and s.menu.pogaca and s.menu.simit and s.menu.loaf:
-		var room_needed: int = s.shelf.loaf + s.shelf.simit + s.shelf.pogaca + B.BATCH - B.BASE_CAPACITY
-		if room_needed > 0:
-			var front := []
-			var later := []
-			var stock: Dictionary = s.shelf.duplicate()
-			for key in plan:
-				if front.size() < room_needed and stock[key] > 0:
-					front.append(key)
-					stock[key] -= 1
-				else:
-					later.append(key)
-			plan = front + later
+	if not s.upgraded and s.menu.simit and s.menu.loaf and s.shelf.loaf + s.shelf.simit + s.shelf.pogaca > 0:
+		plan = _shelf_sequence(s, plan)
 	plan.make_read_only()
 	return plan
+
+
+static func _shelf_sequence(s: Dictionary, pending: Array) -> Array:
+	# Keep the mixed order whenever possible. Simulate each refill, not
+	# just the first one: a popular product may need a second or third tray.
+	var stock: Dictionary = s.shelf.duplicate()
+	var waiting := []
+	for tray in [s.oven, s.bench]:
+		if tray.get("recipe") in B.RECIPES and not tray.get("rescue", false): waiting.append(tray.recipe)
+	var result := []
+	while not pending.is_empty():
+		var first: String = pending[0]
+		if stock.loaf + stock.simit + stock.pogaca <= B.BASE_CAPACITY - B.BATCH:
+			if not waiting.is_empty():
+				stock[waiting.pop_front()] += B.BATCH
+			elif stock[first] <= 0 and (result.size() >= 3 or stock.loaf + stock.simit + stock.pogaca == 0):
+				# Opening with one tray leaves the baker a short head start
+				# to prepare the next one before its first customer arrives.
+				stock[first] += B.BATCH
+		var index := pending.find_custom(func(recipe): return stock[recipe] > 0)
+		if index < 0:
+			# Existing or cancelled external stock can occupy a whole
+			# shelf. Never delete orders or fabricate sales for that day.
+			result.append_array(pending)
+			break
+		var sale: String = pending.pop_at(index)
+		stock[sale] -= 1
+		result.append(sale)
+	return result
+
+
+static func next_refill(s: Dictionary) -> String:
+	# Once open, the order sequence is fixed. A different tray can block
+	# the first missing product until the customer loses patience.
+	var stock: Dictionary = s.shelf.duplicate()
+	if not s.oven.is_empty(): stock[s.oven.recipe] += B.BATCH
+	for customer in s.queue:
+		if stock[customer.recipe] == 0: return customer.recipe
+		stock[customer.recipe] -= 1
+	for i in range(s.arrived, s.plan.size()):
+		var recipe: String = s.plan[i]
+		if stock[recipe] == 0: return recipe
+		stock[recipe] -= 1
+	return ""
 
 
 static func orders(s: Dictionary) -> Array:
@@ -101,10 +136,13 @@ static func valid_plan(s: Dictionary) -> bool:
 	if s.profile == "":
 		if s.plan.size() != limit: return false
 		var simit: bool = s.unlocked and s.menu.simit
-		for i in limit:
-			var order := "simit" if simit and (not s.menu.loaf or i % 2 == 1) else "loaf"
-			if s.plan[i] != order: return false
-		return true
+		var count := (limit / 2 if s.menu.loaf else limit) if simit else 0
+		return s.plan.count("simit") == count and s.plan.count("loaf") == limit - count
+	# Earlier v10 saves can contain a small-shelf 8/8/8 shift. Keep the
+	# original locked sequence and service in progress across reloads.
+	if s.busy_day and not s.upgraded and s.profile == "balanced" and s.menu.values().count(true) == 3:
+		if s.plan.count("loaf") == 8 and s.plan.count("simit") == 8 and s.plan.count("pogaca") == 8:
+			return true
 	var quotas := _profile_counts(s)
 	var recipes := B.RECIPES.keys()
 	for i in recipes.size():

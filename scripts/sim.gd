@@ -165,9 +165,18 @@ func pastry_in_production() -> int:
 
 func estimated_profit() -> int:
 	var total := -B.EXPENSE - opening_cost()
-	for recipe in Customers.orders(s):
+	var orders := Customers.orders(s)
+	for recipe in B.RECIPES:
 		var item: Dictionary = B.RECIPES[recipe]
-		total += item.price - int(item.cost / B.BATCH)
+		var count := orders.count(recipe)
+		var unit_cost := int(item.cost / B.BATCH)
+		# Even a perfect shift discards leftovers from whole trays. The
+		# forecast excludes outside revenue and its corresponding cost.
+		var needed: int = count + N.remaining(s.order, recipe)
+		if recipe == "pogaca" and bulk_pending(): needed += s.bulk.qty
+		var trays := maxi(0, ceili((needed - s.shelf[recipe]) / float(B.BATCH)))
+		var waste: int = s.shelf[recipe] + trays * B.BATCH - needed
+		total += count * (item.price - unit_cost) - waste * unit_cost
 	return total
 
 
@@ -384,6 +393,16 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 				return "bench_full"
 			if s.rescue:
 				return "" if recipe == "loaf" and s.oven.is_empty() else "rescue_active"
+			if not s.upgraded and s.menu.simit and s.menu.loaf and s.menu[recipe]:
+				# Do not strand a needed recipe behind an unnecessary full
+				# tray. Accepted café and neighborhood deliveries count too.
+				var plan := production_plan()
+				if plan[recipe].trays == 0:
+					for key in plan:
+						if plan[key].trays > 0: return "already_planned"
+				if s.phase == "open" and s.menu.pogaca and not _awaiting_delivery():
+					var first := Customers.next_refill(s)
+					if first != "" and first != recipe: return "refill_" + first
 			if price(recipe) > 0:
 				return "materials"
 		"bake":

@@ -89,6 +89,9 @@ const TEAL := "087e79"
 const SCARF := "e14a32"
 const GOLD := "ffbf45"
 const CASHIER := -1
+const ASSISTANT := -2
+const BLUE := "22518f"
+const ASSISTANT_OUTFIT := ["b9724c", "331d24", "488ad2", "243d61", GOLD]
 const CLARET := "9e2640"
 const CHERRY := "d83e49"
 const CASHIER_OUTFIT := ["ed9e69", "48242b", WHITE, "3b3443", CLARET]
@@ -104,6 +107,7 @@ const OUTFITS := [
 
 var baker := false
 var cashier := false
+var apprentice := false
 var body: Node3D
 var head: Node3D
 var legs: Array[Node3D] = []
@@ -119,8 +123,9 @@ static var shadow_mesh: ArrayMesh
 func build(style: int) -> void:
 	baker = style == 0
 	cashier = style == CASHIER
+	apprentice = style == ASSISTANT
 	clock = style * 1.7
-	var outfit: Array = CASHIER_OUTFIT if cashier else OUTFITS[style]
+	var outfit: Array = CASHIER_OUTFIT if cashier else (ASSISTANT_OUTFIT if apprentice else OUTFITS[style])
 	var skin: String = outfit[0]
 	var hair: String = outfit[1]
 	var coat: String = outfit[2]
@@ -160,6 +165,16 @@ func build(style: int) -> void:
 		m.ball(Vector3(0, 0.554, 0.258), Vector3.ONE * 0.06, GOLD)
 		m.shape("box", Vector3(0.117, 0.401, 0.26), Vector3(0.166, 0.09, 0.031), WHITE)
 		m.shape("box", Vector3(0.117, 0.401, 0.278), Vector3(0.102, 0.026, 0.01), CLARET)
+	elif apprentice:
+		# Blue apron, brass snaps and a yellow kerchief distinguish the
+		# stock assistant even when their arms and chest are behind a tray.
+		m.shape("cone", Vector3(0, 0.12, 0.01), Vector3(0.34, 0.33, 0.248), BLUE)
+		m.shape("box", Vector3(0, 0.34, 0.204), Vector3(0.40, 0.28, 0.067), BLUE)
+		for side in [-1.0, 1.0]:
+			m.shape("box", Vector3(side * 0.16, 0.49, 0.125), Vector3(0.07, 0.26, 0.064), BLUE, Vector3(-0.81, 0, 0))
+			m.ball(Vector3(side * 0.16, 0.427, 0.235), Vector3.ONE * 0.034, GOLD)
+		m.ball(Vector3(0, 0.58, 0), Vector3(0.252, 0.083, 0.243), GOLD)
+		m.ball(Vector3(0.09, 0.57, 0.231), Vector3(0.106, 0.06, 0.058), "fb7626")
 	else:
 		# The customer line is viewed from behind, so give coats and bags
 		# as much colour and detail as the faces.
@@ -239,6 +254,14 @@ func _make_head(style: int, skin: String, hair: String, accent: String) -> Model
 		m.ball(Vector3(0, 0.21, 0.345), Vector3(0.447, 0.045, 0.304), CHERRY, Vector3(-0.035, 0, 0))
 		m.ball(Vector3(0, 0.275, 0.435), Vector3(0.112, 0.087, 0.023), GOLD)
 		m.ball(Vector3(0, 0.275, 0.452), Vector3(0.078, 0.052, 0.02), WHITE)
+	elif apprentice:
+		m.ball(Vector3(0, 0.331, -0.05), Vector3(0.475, 0.236, 0.465), BLUE)
+		m.shape("tube", Vector3(0, 0.277, -0.043), Vector3(0.479, 0.121, 0.475), "3379c5")
+		m.shape("tube", Vector3(0, 0.265, -0.043), Vector3(0.483, 0.032, 0.478), GOLD)
+		m.ball(Vector3(0, 0.224, 0.35), Vector3(0.445, 0.049, 0.257), BLUE)
+		m.ball(Vector3(0, 0.564, -0.05), Vector3(0.064, 0.028, 0.063), GOLD)
+		for i in range(-1, 2):
+			m.ball(Vector3(i * 0.056, 0.355, 0.409), Vector3(0.025, 0.049, 0.019), WHITE, Vector3(0,0,-0.41))
 	elif style == 1 or style == 4:
 		m.ball(Vector3(0, 0.248, -0.073), Vector3(0.484, 0.303, 0.481), accent)
 		m.shape("tube", Vector3(0, 0.222, -0.063), Vector3(0.49, 0.117, 0.49), accent)
@@ -343,3 +366,13 @@ func animate(dt: float, yaw: float, speed: float, action: String, progress := 0.
 			var tuck := side * 0.047 * sin(progress * TAU * 3.0)
 			hand = hand.lerp(Vector3(side * 0.267, 0.889 + tuck, 0.675 + progress * 0.16), reach)
 		_arm(i, side, hand, bend)
+
+
+# Apply the grip after walking and leaning so both palms contact the same
+# rigid prop, including through a turn, lift or the final hand-off.
+func grip(prop: Node3D, half_span: float, height: float, depth: float, amount := 1.0) -> void:
+	var local := body.global_transform.affine_inverse() * prop.global_transform
+	for i in 2:
+		var side := 2.0 * i - 1
+		var target := local * Vector3(side * half_span, height, depth)
+		_arm(i, side, hands[i].position.lerp(target, amount), 0.115)

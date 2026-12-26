@@ -14,6 +14,8 @@ var ads_allowed := false
 var needs_privacy := false
 var placement := {}
 var banner_state := ""
+var banner_code := -1
+var ads_issue := ""
 var in_slot := false
 var attempt := ""
 var offer_id := ""
@@ -75,12 +77,19 @@ func load_prices():
 func reserve() -> float:
 	if bridge == null or game.sim.s.day < 2 or owned("remove_banners") or game.hud.modal not in ["market","report"]:
 		return 0
+	if OS.has_feature("ios"):
+		# Adaptive height is based on the full screen, not the shorter
+		# safe area. Round up when mapping UIKit points back to Godot units.
+		var viewport = game.get_viewport()
+		var units: float = DisplayServer.screen_get_scale() / viewport.get_screen_transform().get_scale().y
+		return ceilf(minf(viewport.get_visible_rect().size.y * 0.2,150.0 * units)) + 32
 	return maxf(0.15 * game.hud.area.size.y,game.hud.hit * 1.17) + 30
 
 func _hide_banner():
 	if placement.is_empty(): return
 	placement = {}
 	banner_state = ""
+	banner_code = -1
 	_send({"type":"banner","show":false})
 
 func _banner():
@@ -89,18 +98,28 @@ func _banner():
 		_hide_banner()
 		return
 	var safe: Rect2 = game.hud.area
-	var scale: Vector2 = game.get_viewport().get_screen_transform().get_scale()
-	var rect := Rect2i(Rect2(Vector2(safe.position.x,safe.end.y-slot+30)*scale,Vector2(safe.size.x,slot-30)*scale))
+	var transform: Transform2D = game.get_viewport().get_screen_transform()
+	var rect := Rect2i(transform * Rect2(Vector2(safe.position.x,safe.end.y-slot+30),Vector2(safe.size.x,slot-30)))
 	var next := {"type":"banner","show":true,"width":rect.size.x,"height":rect.size.y,"x":rect.position.x,"y":rect.position.y}
 	if next != placement:
 		placement = next
 		banner_state = "loading"
+		banner_code = -1
 		_send(next)
 
 func request(action: String, product := ""):
 	if bridge == null or game.hud.modal != "market" or activity != "" or overlay: return
 	var msg := {"type":action}
 	match action:
+		"retry_ads":
+			if not in_slot or suspended: return
+			_hide_banner()
+			if not ads_allowed:
+				ads_issue = ""
+				consent_started = true
+				_send({"type":"consent"})
+			_refresh()
+			return
 		"products":
 			load_prices()
 			_refresh()
@@ -205,9 +224,12 @@ func _receive(raw: String):
 		"banner_state":
 			if placement.is_empty() or event.get("status") not in ["visible","failed","size"]: return
 			banner_state = event.status
+			banner_code = int(event.get("code",-1))
 		"ads":
 			ads_allowed = event.get("allowed",false)
 			needs_privacy = event.get("privacy",false)
+			ads_issue = "" if ads_allowed else str(event.get("issue","consent"))
+			if not ads_allowed: consent_started = false
 		"overlay":
 			overlay = event.get("active",false)
 		"earned","closed":
@@ -225,7 +247,9 @@ func _receive(raw: String):
 				prices.clear()
 				product_status = event.get("status","error")
 			elif action == "consent":
-				if not ads_allowed: consent_started = false
+				if not ads_allowed:
+					consent_started = false
+					ads_issue = "consent"
 			elif action == activity and activity != "":
 				if action == "reward":
 					if event.get("attempt") != attempt: return

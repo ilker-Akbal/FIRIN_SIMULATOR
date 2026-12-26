@@ -12,7 +12,11 @@ const FACING := {"bench": -PI / 2, "oven": PI, "store": PI, "counter": 0.0, "she
 const REST := {"oven": Vector2(0.32, -1.1), "shelf": Vector2(-0.365, 0.60)}
 const OVEN_TRAY := Vector3(-1.4, 1.173, -1.909)
 const BENCH_TRAY := Vector3(-3.57, 1.097, 0.12)
-const CASHIER_SPOT := Vector3(1.97, 0, 1.73)
+const CASHIER_SPOT := Vector3(1.97, 0, 1.65)
+const ASSISTANT_SPOT := Vector3(0.48, 0, -1.40)
+const PICKUP := Vector3(-1.00, 0, -1.17)
+const DROP := Vector3(-0.69, 0, 1.28)
+const MIN_SPACING := 1.08
 
 var baker := Person.new()
 var cashier := Person.new()
@@ -27,6 +31,7 @@ var line := {}
 var departing := {}
 var last_pose := []
 var backstep := Vector2.ZERO
+var raised_shelf := false
 
 
 func _ready() -> void:
@@ -42,7 +47,8 @@ func _ready() -> void:
 	cashier.hide()
 	assistant.name = "StockAssistant"
 	add_child(assistant)
-	assistant.build(2)
+	assistant.build(Person.ASSISTANT)
+	assistant.position = ASSISTANT_SPOT
 	assistant.hide()
 	add_child(second_tray)
 	second_tray.hide()
@@ -69,35 +75,56 @@ func _ready() -> void:
 
 func _supply_crate() -> MeshInstance3D:
 	var m := Person.Model.new()
-	m.shape("box", Vector3.ZERO, Vector3(0.84, 0.27, 0.5), "bf6930")
+	# Shallow slatted box with two tied ingredient sacks. Model.ball uses
+	# radii, so each bag must fit inside half the crate's width.
+	m.shape("box", Vector3.ZERO, Vector3(0.81, 0.24, 0.47), "9f4727")
 	for side in [-1.0, 1.0]:
-		m.shape("box", Vector3(0, 0.12, side * 0.25), Vector3(0.88, 0.09, 0.05), "ffb55f")
-		m.ball(Vector3(side * 0.18, 0.19, 0), Vector3(0.36, 0.45, 0.4), "fff1ce")
-		m.shape("box", Vector3(side * 0.18, 0.40, 0), Vector3(0.22, 0.06, 0.12), "19756d")
+		m.shape("box", Vector3(side * 0.40, 0, 0), Vector3(0.068, 0.28, 0.52), "be6232")
+		for y in [-0.069, 0.073]:
+			m.shape("box", Vector3(0, y, side * 0.25), Vector3(0.86, 0.115, 0.049), "ffaf53")
+		m.ball(Vector3(side * 0.18, 0.215, 0), Vector3(0.178, 0.16, 0.188), "fff1ce" if side < 0 else "ffda80")
+		m.shape("tube", Vector3(side * 0.18, 0.343, 0), Vector3(0.08, 0.079, 0.074), "19756d")
+		m.ball(Vector3(side * 0.18, 0.39, 0), Vector3(0.104, 0.048, 0.078), "fff1ce")
+		m.shape("box", Vector3(side * 0.34, 0, 0.28), Vector3(0.07, 0.275, 0.036), "bf512a")
+	m.ball(Vector3(0, 0, 0.282), Vector3(0.13, 0.114, 0.022), Person.TEAL)
+	m.ball(Vector3(0, 0, 0.303), Vector3(0.032, 0.079, 0.012), Person.WHITE, Vector3(0,0,-0.5))
 	return m.attach(self)
 
 
 func _assistant_pose(s: Dictionary, dt: float) -> void:
-	assistant.visible = s.get("assistant", false) and s.phase == "open"
+	var on_shift: bool = s.get("assistant", false) and s.phase == "open"
+	if on_shift and not assistant.visible:
+		assistant.position = ASSISTANT_SPOT
+	assistant.visible = on_shift
 	second_tray.visible = assistant.visible and s.get("transfer",0.0) > 0
 	if not assistant.visible: return
-	var idle := Vector3(-2.65, 0, -1.15)
 	var progress := 1.0 - float(s.get("transfer", 0.0)) / Balance.TRANSFER
 	if second_tray.visible:
-		var start := Vector3(-1.52, 0, -1.31)
-		var finish := Vector3(-1.37, 0, 1.50)
-		var approach := smoothstep(0, 0.23, progress)
-		var walk := smoothstep(0.23, 0.92, progress)
-		assistant.position = idle.lerp(start, approach).lerp(finish, walk)
-		assistant.animate(dt, 0.08, 2.0, "carry", progress)
+		var approach := smoothstep(0, 0.25, progress)
+		var pickup := smoothstep(0.23, 0.33, progress)
+		var turn := smoothstep(0.32, 0.49, progress)
+		var walk := smoothstep(0.36, 0.91, progress)
+		var place := smoothstep(0.87, 1.0, progress)
+		var drop := DROP if raised_shelf else DROP + Vector3(0, 0, 0.28)
+		assistant.position = ASSISTANT_SPOT.lerp(PICKUP, approach).lerp(drop, walk)
+		# Face the oven before lifting. Turn via the clear side of the aisle,
+		# away from the baker's bench. Stop stepping while placing the tray.
+		var yaw := lerpf(-1.5, -2.78, approach) if progress < 0.32 else lerpf(3.50, 0.12, turn)
+		var speed := 2.45 if progress < 0.25 or (progress > 0.36 and progress < 0.91) else 0.0
+		assistant.animate(dt, yaw, speed, "carry" if pickup > 0 else "idle", progress)
 		second_tray.mesh = Bakery.tray_mesh(s.oven.recipe, false)
-		second_tray.scale = Vector3.ONE * 0.77
-		second_tray.position = OVEN_TRAY.lerp(assistant.position + Vector3(0,1.04,0.62), approach)
+		var lift := 1.073 + 0.022 * absf(sin(assistant.stride))
+		if raised_shelf:
+			lift += Bakery.RACK_STEP * smoothstep(0.72, 0.94, progress)
+		var held := assistant.transform * Transform3D(Basis.from_scale(Vector3.ONE * 0.77), Vector3(0,lift,0.66 + 0.19 * place))
+		second_tray.transform = Transform3D(Basis(Vector3.UP, PI), OVEN_TRAY).interpolate_with(held, pickup)
+		assistant.grip(second_tray, 0.58, -0.116, -0.20, smoothstep(0.25,0.34,progress))
 	else:
-		if dt == 0 or assistant.position == Vector3.ZERO: assistant.position = idle
-		assistant.position = assistant.position.move_toward(idle, dt * 2.6)
-		var returning := not assistant.position.is_equal_approx(idle)
-		assistant.animate(dt, -2.7 if returning else 0.5, 2.6 if returning else 0.0, "idle")
+		var dest := Vector3(-0.66,0,-1.32) if assistant.position.z > -1.32 else ASSISTANT_SPOT
+		var delta := dest - assistant.position
+		var returning := not delta.is_zero_approx()
+		assistant.position = assistant.position.move_toward(dest, dt * 2.6)
+		assistant.animate(dt, atan2(delta.x,delta.z) if returning else -0.2, 2.6 if returning else 0.0, "idle")
 
 
 func _make_parcel() -> MeshInstance3D:
@@ -118,12 +145,17 @@ func sync(s: Dictionary, dt: float) -> void:
 		staffed, s.get("transfer"), s.get("assistant"), service.get("id"), service.get("left")]
 	if dt == 0 and pose == last_pose:
 		return
+	raised_shelf = s.upgraded
 	_assistant_pose(s, dt)
+	if staffed and not cashier.visible:
+		cashier.position = CASHIER_SPOT
+		if not last_pose.is_empty() and baker.position.distance_to(CASHIER_SPOT) < MIN_SPACING:
+			cashier.position.x = 3.62
 	cashier.visible = staffed
 	parcel.visible = staffed and not service.is_empty()
 	if staffed:
 		_cashier_pose(service, dt)
-	_baker_pose(s.player, s.job, dt)
+	_baker_pose(s.player, s.job, dt, s.get("assistant",false))
 	_customers(s.queue, dt)
 	last_pose = pose
 
@@ -131,18 +163,58 @@ func sync(s: Dictionary, dt: float) -> void:
 func _cashier_pose(service: Dictionary, dt: float) -> void:
 	# The gesture follows the very same countdown on load and after pausing.
 	# This decorative parcel represents no additional inventory.
+	if not cashier.position.is_equal_approx(CASHIER_SPOT):
+		cashier.position = cashier.position.move_toward(CASHIER_SPOT, dt * 2.1)
+		cashier.animate(dt, -PI / 2, 2.1, "walk")
+		parcel.hide()
+		return
 	if service.is_empty():
 		cashier.animate(dt, 0.17, 0, "idle")
 		return
 	var t := clampf(1.0 - service.left / Balance.SERVICE, 0, 1)
 	cashier.animate(dt, 0.09, 0, "checkout", t)
 	var slide := smoothstep(0.49, 0.95, t)
-	parcel.position = Vector3(1.99, 1.079, 2.63 + slide * 0.431)
-	parcel.scale = Vector3(1.0, 0.79, 1.0) * maxf(0.001, smoothstep(0.06, 0.26, t))
+	parcel.position = Vector3(1.99, 1.079, 2.47 + slide * 0.53)
+	parcel.scale = Vector3(1.15, 0.91, 1.1) * maxf(0.001, smoothstep(0.06, 0.26, t))
 	parcel.rotation.y = 0.17 * (1.0 - slide)
+	cashier.grip(parcel, 0.286, 0.151, -0.14, smoothstep(0.10,0.27,t) * (1 - smoothstep(0.60,0.82,t)))
 
 
-func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
+# Both workers use the same narrow aisle. Slide the baker around the
+# assistant, preserving the target station and the original simulation clock.
+func _clear_aisle(at: Vector2, dt: float) -> Vector2:
+	var pos := Vector2(baker.position.x,baker.position.z)
+	var goal := at
+	if not last_pose.is_empty():
+		at = pos.move_toward(at, 4.8 * dt)
+	if not assistant.visible: return at
+	var obstacle := Vector2(assistant.position.x,assistant.position.z)
+	var offset := at - obstacle
+	if second_tray.visible:
+		var edge := Vector2(second_tray.position.x, second_tray.position.z)
+		var nearest := Geometry2D.get_closest_point_to_segment(at, obstacle, edge)
+		if at.distance_to(nearest) < 0.94:
+			at = nearest + (at - nearest).normalized() * 0.94
+			offset = at - obstacle
+	if offset.length_squared() >= MIN_SPACING * MIN_SPACING: return at
+	if offset.is_zero_approx(): offset = Vector2.RIGHT
+	# When crossing lanes, pass behind the moving worker instead of
+	# sliding along in front and getting pinned at the display or oven.
+	var target := goal - obstacle
+	if target.x * offset.x < 0 and absf(target.x) > 0.60 and absf(target.y) < 1.1:
+		var side := -1.0 if second_tray.visible else 1.0
+		offset = offset.rotated(side * signf(offset.x) * minf(3.4 * dt,0.32))
+	at = obstacle + offset.normalized() * MIN_SPACING
+	# The bench, oven and raised display bound this side of the aisle.
+	var limit := clampf(at.y,-1.39,1.34)
+	if limit != at.y:
+		at.y = limit
+		var side := -1.0 if offset.x < 0 else 1.0
+		at.x = obstacle.x + side * sqrt(maxf(0.0,MIN_SPACING * MIN_SPACING - pow(limit-obstacle.y,2)))
+	return at
+
+
+func _baker_pose(station: String, job: Dictionary, dt: float, has_assistant: bool) -> void:
 	var at: Vector2 = PLACES[station]
 	var yaw: float = FACING.center
 	var speed := 0.0
@@ -163,7 +235,9 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 	elif REST.has(station) and stage == "":
 		var previous := backstep
 		var offset: Vector2 = REST[station] - at
-		backstep = offset if dt == 0 else backstep.move_toward(offset, 2.6 * dt)
+		if station == "oven" and has_assistant:
+			offset = Vector2(0.25,-0.10) - at
+		backstep = offset if last_pose.is_empty() else backstep.move_toward(offset, 2.6 * dt)
 		at += backstep
 		if previous != backstep and dt > 0.0:
 			speed = 2.6
@@ -173,7 +247,9 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 		backstep = backstep.move_toward(Vector2.ZERO, 3.1 * dt)
 		at += backstep
 		speed = 3.1 if not backstep.is_zero_approx() else 0.0
-	crate.visible = stage == "carry" and job.action == "buy"
+	# Finish the last stride if a sidestep held up the delivery animation.
+	var delivering := crate.visible and station == "bench" and stage in ["","work"] and baker.position.distance_to(Vector3(at.x,0,at.y)) > 0.24
+	crate.visible = delivering or (stage in ["work","carry"] and job.action == "buy")
 	tray.visible = stage == "carry" and not crate.visible
 	dough.visible = stage == "work" and job.action == "prepare"
 	if stage != "":
@@ -209,6 +285,17 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 			yaw = atan2(delta.x, delta.y)
 			speed = delta.length() / (job.duration * (1.0 - pickup))
 			at = at.lerp(end, (progress - pickup) / (1.0 - pickup))
+			if crate.visible:
+				# Step around the oven apron and meet the bench square-on.
+				at.y += 0.36 * sin(PI * progress)
+				yaw = lerpf(yaw, -PI/2, smoothstep(0.55,1.0,progress))
+			elif job.action == "shelve":
+				# Pick up facing the oven, then swing out into the open aisle.
+				yaw = lerpf(PI, yaw, smoothstep(pickup + 0.055, pickup + 0.31, progress))
+				if raised_shelf: at.y = minf(at.y,1.32)
+			else:
+				yaw = lerp_angle(-PI / 2, yaw, smoothstep(0.12,0.48,progress))
+				yaw = lerp_angle(yaw, PI, smoothstep(0.61,0.94,progress))
 	elif stage == "work":
 		yaw = FACING[station]
 		if dough.visible:
@@ -220,12 +307,29 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 			dough.scale = Vector3(1.0 + press, 0.85 + 0.46 * rise - 0.47 * stretch - press, 1.0 + stretch * 0.36 + press)
 		else:
 			motion = "serve"
+	if station == "shelf" and raised_shelf: at.y = minf(at.y,1.32)
+	var planned := at
+	at = _clear_aisle(at,dt)
+	if not at.is_equal_approx(planned) and dt > 0 and not last_pose.is_empty():
+		var step := at - Vector2(baker.position.x,baker.position.z)
+		speed = step.length()/dt
+		if speed > 0.3 and (stage != "work" or at.distance_to(planned) > 0.20):
+			yaw = atan2(step.x, step.y)
+			if stage == "work":
+				motion = "walk"
+				dough.hide()
+	if delivering: motion = "carry"
 	baker.position = Vector3(at.x, 0, at.y)
 	baker.animate(dt, yaw, speed, motion, progress, beat)
 	if crate.visible:
-		var hand := baker.transform * Transform3D(Basis.IDENTITY, Vector3(0,1.09 + 0.03 * sin(baker.stride),0.58))
-		crate.transform = hand
-		crate.position.y -= 0.14 * (1.0 - sin(PI * progress))
+		var collecting := stage == "work" and not delivering
+		var collect := smoothstep(0.55,0.93,progress) if collecting else 1.0
+		var hold := Vector3(0,1.077 + 0.025 * absf(sin(baker.stride)),0.683)
+		var held := baker.transform * Transform3D(Basis.IDENTITY, hold)
+		crate.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(3.42,1.22,-2.24)).interpolate_with(held, collect)
+		if collecting:
+			crate.scale = Vector3.ONE * maxf(0.001, smoothstep(0.27,0.57,progress))
+		baker.grip(crate,0.45,-0.048,-0.13,smoothstep(0.42,0.65,progress) if collecting else 1.0)
 	if tray.visible:
 		_transfer(job, progress, pickup)
 
@@ -233,15 +337,19 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 func _transfer(job: Dictionary, progress: float, pickup: float) -> void:
 	var cooked: bool = job.action == "shelve"
 	tray.mesh = Bakery.tray_mesh(job.recipe, not cooked)
-	var hand := Vector3(0, 1.018 + 0.025 * absf(sin(baker.stride)), 0.68)
+	var hand := Vector3(0, 1.09 + 0.025 * absf(sin(baker.stride)), 0.68)
+	if cooked:
+		if raised_shelf: hand.y += Bakery.RACK_STEP * smoothstep(0.68,0.90,progress)
+		hand.z += 0.15 * smoothstep(0.87,1.0,progress)
 	var held := baker.transform * Transform3D(Basis.from_scale(Vector3.ONE * 0.807), hand)
 	# Trays sitting at a station are wider and level with the work surface.
-	var oven := Transform3D(Basis.IDENTITY, OVEN_TRAY)
+	var oven := Transform3D(Basis(Vector3.UP, PI), OVEN_TRAY)
 	var origin := oven if cooked else Transform3D(Basis.IDENTITY, BENCH_TRAY)
 	var lift := smoothstep(maxf(0, pickup - 0.07), maxf(0.14, pickup + 0.025), progress)
 	tray.transform = origin.interpolate_with(held, lift)
 	if not cooked:
 		tray.transform = tray.transform.interpolate_with(oven, smoothstep(0.76, 1.0, progress))
+	baker.grip(tray,0.58,-0.116,-0.20, lift * (1.0 if cooked else 1 - smoothstep(0.76,0.91,progress)))
 
 
 func customer_position(id: int) -> Vector3:

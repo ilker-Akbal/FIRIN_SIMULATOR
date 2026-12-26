@@ -34,6 +34,112 @@ func _draw():
 	var f := size.x / 48.0
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE*f)
 	match kind:
+		"menu":
+			# Bound recipe book, page edges and a woven bookmark.
+			box(5,4,37,40,6,DARK)
+			box(7,33,34,8,4,CREAM)
+			box(5,3,37,33,5,BRICK)
+			box(9,3,33,30,4,Color("f0794d"))
+			box(11,3,3,31,1,Color("b84931"))
+			line(Vector2(17,6),Vector2(37,6),Color("ffb279"),2)
+			box(17,14,21,13,6,DARK)
+			box(17,13,21,11,5,GOLD)
+			for x in [22,27,32]:
+				line(Vector2(x,14),Vector2(x-1,17),CREAM,2)
+			draw_colored_polygon(PackedVector2Array([Vector2(27,35),Vector2(35,35),Vector2(35,46),Vector2(31,43),Vector2(27,46)]),LEAF)
+		"district":
+			box(6,6,36,40,6,DARK)
+			box(6,5,36,38,6,Color("d08b44"))
+			box(10,9,28,31,3,CREAM)
+			box(15,5,18,8,3,Color("155954"))
+			disk(24,6,5,LEAF)
+			box(15,5,18,6,3,LEAF)
+			disk(24,6,2,CREAM)
+			for y in [19,31]:
+				line(Vector2(14,y),Vector2(17,y+3),LEAF,3)
+				line(Vector2(17,y+3),Vector2(21,y-3),LEAF,3)
+				line(Vector2(26,y),Vector2(34,y),Color("bb7640"),3)
+		"business":
+			box(5,10,38,34,5,DARK)
+			box(7,12,34,29,3,Color("ffc278"))
+			box(10,18,14,22,2,Color("245555"))
+			box(12,21,10,11,2,LEAF)
+			disk(20,34,1.5,GOLD)
+			box(27,18,12,15,2,Color("245555"))
+			box(28,21,10,10,2,Color("65bfb1"))
+			line(Vector2(30,28),Vector2(35,23),CREAM,2)
+			box(25,32,16,4,2,BRICK)
+			for i in 5:
+				var stripe := Color("e45d3e") if i%2==0 else CREAM
+				var x := 4+i*8
+				var top := 7+i*6.8
+				disk(x+4,17,4,stripe.darkened(0.2))
+				draw_colored_polygon(PackedVector2Array([Vector2(top,5),Vector2(top+6.8,5),Vector2(x+8,17),Vector2(x,17)]),stripe)
+			box(6,3,36,4,2,BRICK)
+		"team","hire_cashier","hire_assistant":
+			var apron := Color("3276ac") if kind=="hire_assistant" else (BRICK if kind=="hire_cashier" else LEAF)
+			box(7,34,34,12,6,apron.darkened(0.2))
+			box(9,33,30,10,5,apron)
+			box(16,32,16,9,4,CREAM)
+			disk(24,23,16,Color("613222"))
+			for x in [9,39]: disk(x,26,4,Color("df8651"))
+			box(11,14,26,23,11,Color("e28a51"))
+			box(11,14,26,21,10,Color("ffc689"))
+			for x in [18,30]:
+				disk(x,24,2,ink)
+				disk(x+(x-24)*0.5,28,2,Color("f39068"))
+			draw_arc(Vector2(24,27),3.5,0.18,2.96,12,DARK,1.8,true)
+			box(10,10,28,9,3,apron.darkened(0.25))
+			for x in [14,24,34]: disk(x,9 if x==24 else 12,8,CREAM if kind=="team" else apron)
+			box(9,13,30,4,2,Color("edded1") if kind=="team" else apron.lightened(0.3))
+		"market":
+			draw_arc(Vector2(24,15),10,PI,TAU,20,DARK,5,true)
+			draw_arc(Vector2(24,14),10,PI,TAU,20,Color("d88a40"),2,true)
+			box(5,14,38,31,7,Color("ad5825"))
+			box(5,13,38,29,6,Color("e78227"))
+			box(5,13,33,27,6,GOLD)
+			line(Vector2(9,16),Vector2(34,16),Color("ffea95"),2)
+			for x in [14,34]: disk(x,18,2,DARK)
+			var star := PackedVector2Array()
+			for i in 10: star.append(Vector2(22,29)+Vector2.UP.rotated(i*PI/5)*(10 if i%2==0 else 5))
+			draw_colored_polygon(star,CREAM)
+		"shoes":
+			box(4,26,40,15,6,DARK)
+			box(4,24,40,14,6,Color("f3c187"))
+			box(4,21,40,14,6,BRICK)
+			box(4,9,22,23,6,BRICK)
+			box(4,8,19,6,3,LEAF)
+			box(30,23,13,8,4,Color("f2975c"))
+			for y in [17,23]: line(Vector2(19,y),Vector2(25,y-2),CREAM,3)
+		"mixer":
+			box(5,9,12,33,5,BRICK)
+			box(3,37,40,7,3,DARK)
+			box(3,36,40,5,2,BRICK)
+			box(26,13,5,17,2,DARK)
+			box(4,4,37,14,6,BRICK)
+			box(6,4,35,10,5,Color("f48b58"))
+			disk(12,11,4,CREAM)
+			box(19,24,22,12,6,LEAF)
+			box(17,23,26,5,2,Color("79cdc0"))
+		"mill":
+			draw_colored_polygon(PackedVector2Array([Vector2(14,15),Vector2(34,15),Vector2(40,44),Vector2(8,44)]),Color("e8a551"))
+			box(19,32,10,12,3,DARK)
+			disk(24,17,12,BRICK)
+			for i in 4:
+				var v := Vector2.UP.rotated(PI/4+i*PI/2)
+				line(Vector2(24,19)+v*5,Vector2(24,19)+v*21,DARK,6)
+				line(Vector2(24,18)+v*6,Vector2(24,18)+v*21,CREAM,4)
+			disk(24,18,5,DARK)
+			disk(24,17,4,GOLD)
+		"remove_banners":
+			box(2,8,44,34,6,Color("184749"))
+			box(4,9,40,28,4,Color("7ec6b0"))
+			box(6,11,36,16,3,CREAM)
+			box(9,14,20,4,2,GOLD)
+			box(9,20,30,3,1,Color("dfb77e"))
+			box(6,30,36,5,2,LEAF)
+			draw_circle(Vector2(24,24),19,BRICK,false,4,true)
+			line(Vector2(11,11),Vector2(37,37),BRICK,4)
 		"master_baker":
 			for side in [-1,1]:
 				draw_colored_polygon(PackedVector2Array([

@@ -445,7 +445,8 @@ func _till() -> void:
 func _keepsakes() -> void:
 	for chapter in ["S","W","G"]:
 		var display := Geometry.new()
-		display.place(TILL + Vector3(-0.51,1.073,-0.12),-0.15)
+		# Keep the central wrapping mat free for the cashier's hands.
+		display.place(TILL + Vector3(-1.20,1.048,-0.34),-0.15)
 		display.cyl(Vector3(0,0.04,0),0.31,0.08,WOOD)
 		display.cyl(Vector3(0,0.097,0),0.28,0.034,GOLD)
 		match chapter:

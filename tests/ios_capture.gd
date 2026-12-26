@@ -248,6 +248,12 @@ func native_screens():
 		note(lang+" waiting for native products and consent")
 		while c.bridge != null and (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
+		if OS.has_feature("ios") and c.ads_allowed:
+			note("Waiting for real demo unit callback")
+			deadline = Time.get_ticks_msec()+30000
+			while c.banner_state in ["","loading"] and Time.get_ticks_msec() < deadline:
+				await get_tree().process_frame
+			note("AdMob before screenshot: "+c.banner_state+" code="+str(c.banner_code))
 		note("Store %s environment=%s prices=%s product_status=%s querying=%s" % [lang,c.environment,c.prices.keys(),c.product_status,c.querying])
 		if c.bridge != null:
 			check(not c.querying and not c.overlay,lang+" native query settled without active overlay")

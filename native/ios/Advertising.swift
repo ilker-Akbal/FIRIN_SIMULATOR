@@ -22,8 +22,10 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         defer { checkingConsent = false }
         consentChecked = false
         hideBanner()
+        var issue = "consent"
         do {
             if action == "consent" {
+                trace("UMP update requested")
                 // The player can leave while the network request is pending.
                 try await ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters())
             }
@@ -41,6 +43,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
             }
             guard Self.current === self, placement else { status(action, "unavailable"); return }
             consentChecked = true
+            trace(ConsentInformation.shared.canRequestAds ? "UMP canRequestAds true" : "UMP canRequestAds false")
             if placement && ConsentInformation.shared.canRequestAds && !adSDKStarted {
                 adSDKStarted = true
                 let sdk = MobileAds.shared
@@ -50,10 +53,17 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
                 sdk.disableMediationInitialization()
                 _ = await sdk.start()
                 adSDKReady = true
+                trace("Google Mobile Ads started")
             }
-        } catch { status(action, "error") }
+            if ConsentInformation.shared.canRequestAds && !adSDKReady { issue = "sdk" }
+        } catch {
+            if (error as NSError).domain == NSURLErrorDomain { issue = "network" }
+            trace("UMP failed code \((error as NSError).code)")
+            status(action, "error")
+        }
         send("ads", [
             "allowed": adSDKReady && consentChecked && ConsentInformation.shared.canRequestAds,
+            "issue": issue,
             "privacy": ConsentInformation.shared.privacyOptionsRequirementStatus == .required
         ])
         if action == "privacy" && consentChecked { status(action, "success") }
@@ -84,7 +94,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         let points = slot.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
         let area = points.intersection(window.safeAreaLayoutGuide.layoutFrame)
         let width = floor(area.width)
-        guard width >= 320, area.height > 0 else {
+        guard !area.isNull, width >= 320, area.height > 0 else {
             hideBanner()
             send("banner_state", ["status": "size"])
             return
@@ -95,6 +105,10 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
             // A compact landscape slot must never clip a larger creative.
             size = currentOrientationAnchoredAdaptiveBanner(width: width)
         }
+        if size.size.height > area.height || size.size.width > width {
+            size = AdSizeBanner
+        }
+        trace("Banner available \(Int(width))x\(Int(area.height)), requested \(Int(size.size.width))x\(Int(size.size.height))")
         guard size.size.height > 0, size.size.height <= area.height, size.size.width > 0, size.size.width <= width else {
             hideBanner()
             send("banner_state", ["status": "size"])
@@ -123,6 +137,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         layoutBanner()
         if banner === view {
             view.isHidden = false
+            trace("Banner received and visible")
             send("banner_state", ["status": "visible"])
         }
     }
@@ -130,6 +145,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
     func bannerView(_ view: BannerView, didFailToReceiveAdWithError error: Error) {
         if view === banner {
             hideBanner()
+            trace("Banner failed code \((error as NSError).code)")
             // Never forward user identifiers or the raw SDK error.
             send("banner_state", ["status": "failed", "code": (error as NSError).code])
         }

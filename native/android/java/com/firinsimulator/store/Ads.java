@@ -171,10 +171,14 @@ final class Ads {
         int[] offset = new int[2];
         root.getLocationOnScreen(offset);
         area.offset(-offset[0], -offset[1]);
-        if (!area.intersect(0, 0, root.getWidth(), root.getHeight())) return;
+        if (!area.intersect(0, 0, root.getWidth(), root.getHeight())) {
+            bridge.send("banner_state", "status", "size");
+            return;
+        }
         AdSize size = fittingSize(area);
         if (size == null) {
             FirinStore.log("no adaptive size fits " + area.width() + "x" + area.height());
+            bridge.send("banner_state", "status", "size");
             return;
         }
         int width = size.getWidthInPixels(host), height = size.getHeightInPixels(host);
@@ -191,11 +195,13 @@ final class Ads {
             @Override public void onAdLoaded() {
                 if (banner != view || !bridge.visible() || !canRequest()) return;
                 view.setVisibility(View.VISIBLE);
+                bridge.send("banner_state", "status", "visible");
                 FirinStore.log("adaptive banner loaded " + width + "x" + height);
             }
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 if (banner != view) return;
                 FirinStore.log("banner error " + error.getCode());
+                bridge.send("banner_state", "status", "failed", "code", error.getCode());
                 removeBanner();
             }
         });

@@ -20,6 +20,7 @@ TRACE = OUT / f"{SIZE}-simulator.txt"
 MODELS = {"iphone": "iPhone 17 Pro Max", "ipad": "iPad Pro 13-inch (M5)", "probe": "iPhone 17 Pro Max"}
 diagnostics = ThreadPoolExecutor(max_workers=2)
 MODELS["cancel"] = MODELS["iphone"]
+MODELS["iphone12"] = "iPhone 12"
 MODELS["restore"] = "iPhone SE (3rd generation)"
 
 

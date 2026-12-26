@@ -15,12 +15,19 @@ func _read(file_path: String) -> Dictionary:
 	if not FileAccess.file_exists(file_path):
 		return {}
 	var raw := FileAccess.get_file_as_string(file_path)
-	var envelope = JSON.parse_string(raw)
+	# A partial write is recoverable. Check the parse result before trying
+	# the next generation, without emitting an engine error on startup.
+	var parser := JSON.new()
+	if parser.parse(raw) != OK:
+		return {}
+	var envelope = parser.data
 	if not envelope is Dictionary or not envelope.get("body") is String:
 		return {}
 	if envelope.body.sha256_text() != envelope.get("digest"):
 		return {}
-	var data = JSON.parse_string(envelope.body)
+	if parser.parse(envelope.body) != OK:
+		return {}
+	var data = parser.data
 	if not data is Dictionary or typeof(data.get("version")) not in [TYPE_INT, TYPE_FLOAT]:
 		return {}
 	if data.version != int(data.version):

@@ -105,12 +105,13 @@ elif [[ "$1" == archive ]]; then
         -archivePath "$archive" "${args[@]}" archive
     app="$archive/Products/Applications/Firin.app"
     test -f "$app/Firin.pck"
-    if [[ "$MODE" != unsigned || "$SIMULATOR" != true ]]; then
-        sdk_name="$(plutil -extract DTSDKName raw "$app/Info.plist")"
-        [[ "$sdk_name" =~ ^iphoneos([0-9]+)\. && "${BASH_REMATCH[1]}" -ge 27 ]] ||
-            { echo "Unexpected archive SDK $sdk_name"; exit 1; }
-        echo "Verified archive SDK $sdk_name"
-    fi
+    sdk_name="$(plutil -extract DTSDKName raw "$app/Info.plist")"
+    build_xcode="$(plutil -extract DTXcode raw "$app/Info.plist")"
+    min_os="$(plutil -extract MinimumOSVersion raw "$app/Info.plist")"
+    echo "Archive DTSDKName=$sdk_name DTXcode=$build_xcode MinimumOSVersion=$min_os"
+    [[ "$sdk_name" =~ ^iphoneos([0-9]+)\. && "${BASH_REMATCH[1]}" -ge 27 &&
+        "$build_xcode" -ge 2700 && "$min_os" == 15.0 ]] ||
+        { echo "Unexpected device toolchain or deployment target"; exit 1; }
     cmp "$xcode/ThirdPartyLicenses.txt" "$app/ThirdPartyLicenses.txt"
     test -f "$app/PrivacyInfo.xcprivacy"
     test -f "$app/FirinGoogleMobileAdsPrivacy.bundle/PrivacyInfo.xcprivacy"

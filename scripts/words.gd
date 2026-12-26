@@ -82,6 +82,10 @@ func reason(code: String) -> String:
 		"not_owned": return t("Bu görev Mahalle Siparişleri paketine dahil.","This order is part of the Neighborhood Orders pack.")
 		"order_previous": return t("Önce bölümdeki bir önceki işi tamamla.","Complete the previous order in this chapter first.")
 		"order_pastry": return t("Önce normal poğaça satışını aç.","Unlock regular poğaça sales first.")
+		"refill_loaf": return t("Önce somun hazırla.","Prepare loaves first.")
+		"refill_simit": return t("Önce simit hazırla.","Prepare simit first.")
+		"refill_pogaca": return t("Önce poğaça hazırla.","Prepare poğaça first.")
+		"already_planned": return t("Bu ürün yeterli. Diğer tariflere yer ayır.","Enough of this item. Leave room for the other recipes.")
 		"order_shelf": return t("Önce büyük rafı al.","Upgrade the display shelf first.")
 		"order_menu": return t("Üç tarifin de açılması gerekiyor.","Unlock all three recipes.")
 		"order_busy": return t("Tarifler ekranından Yoğun gün seç.","Choose Busy day in Recipes.")
@@ -149,6 +153,10 @@ func seconds(value: float) -> String:
 func guiding(s: Dictionary) -> bool:
 	return s.sold.loaf == 0 and s.tutorial < 5 and not s.skipped and not s.rescue
 
+func second_tray(s: Dictionary) -> bool:
+	return (s.day == 1 and s.phase == "open" and not s.rescue and s.sold.loaf > 0
+		and s.sold.loaf + s.shelf.loaf <= B.BATCH and s.oven.is_empty() and s.job.is_empty())
+
 func demand_profile(profile: String) -> String:
 	match profile:
 		"loaf": return t("Bugün talep somun ağırlıklı.", "Loaves are in higher demand today.")
@@ -214,6 +222,11 @@ func hint(sim) -> Array:
 	if not s.oven.is_empty() and s.oven.left <= 0 and (free >= B.BATCH or s.rescue):
 		if s.rescue: return ["shelf",t("İşçilik siparişini raftan teslim et.", "Hand off the contract at the shelf.")]
 		return ["shelf",t("Pişen tepsiyi satış rafına koy.", "Move the baked tray to the display shelf.")]
+	if second_tray(s):
+		if not s.bench.is_empty():
+			return ["oven",t("İkinci tepsiyi fırına ver.","Load your second tray into the oven.")]
+		if sim.price("loaf") == 0:
+			return ["bench",t("İkinci tepsi için tezgahta %d somun hazırla.","Make %d more loaves at the table for your second tray.") % B.BATCH]
 	if not s.rescue:
 		if s.phase == "prep" and s.cash < sim.opening_cost():
 			return ["counter",t("Açılış için kasada %d gerekiyor.","You need %d in cash to open.") % sim.opening_cost()]

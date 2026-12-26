@@ -47,6 +47,11 @@ var speed_btn: Button
 var shortcuts := {}
 var dirty := false
 var countdown: Label
+var market_actions: HBoxContainer
+var shift_time: Label
+var patience: Label
+var pending_scroll := -1
+var shortcut_badges := {}
 var progress: ProgressBar
 var customer_id := -1
 var menu_btn
@@ -148,9 +153,11 @@ func _ready():
 		speed_btn.add_theme_color_override("font_"+state+"_color",LIGHT)
 	add_child(speed_btn)
 	menu_btn = button("",func(): show_card("report" if sim.s.phase=="report" else "menu"),"soft")
+	_decorate(menu_btn,"menu")
 	add_child(menu_btn)
 	for key in ["district","business","team","market"]:
 		var shortcut := button("",open_shortcut.bind(key),"soft")
+		_decorate(shortcut,key)
 		shortcuts[key] = shortcut
 		add_child(shortcut)
 	goal = panel(TEAL,28,19,11,5)
@@ -273,6 +280,34 @@ func button(value: String, callback: Callable, style: String = "main", key := ""
 	if key != "": buttons[key] = b
 	return b
 
+func _decorate(btn: Button, key: String):
+	# Keep the caption on the button for accessibility. Leave a band above it for the illustration.
+	var icon := Icon.new(key,48)
+	btn.add_child(icon)
+	icon.anchor_left = 0.5
+	icon.anchor_right = 0.5
+	icon.position = Vector2(-24,5)
+	btn.add_theme_font_size_override("font_size",20)
+	for state in ["normal","hover","pressed"]:
+		var color := LIGHT if state=="normal" else (Color("fffdf3") if state=="hover" else PALE)
+		var surface := box(color,25,8,4,0 if state=="pressed" else 4)
+		surface.content_margin_top = 52
+		surface.border_width_bottom = 2 if state=="pressed" else 5
+		surface.border_color = Color("e0af72")
+		btn.add_theme_stylebox_override(state,surface)
+	if key in ["district","market"]:
+		var badge := panel(RUST,14,7,1,2)
+		btn.add_child(badge)
+		badge.mouse_filter = MOUSE_FILTER_IGNORE
+		badge.anchor_left = 1
+		badge.anchor_right = 1
+		badge.grow_horizontal = GROW_DIRECTION_BEGIN
+		badge.offset_right = 6
+		badge.offset_top = -5
+		var label := txt("",17,LIGHT)
+		badge.add_child(label)
+		shortcut_badges[key] = label
+
 func layout():
 	if not ready_ui: return
 	area = Rect2(Vector2.ZERO,get_viewport_rect().size)
@@ -290,9 +325,8 @@ func layout():
 	pause_btn.custom_minimum_size = Vector2.ONE*hit
 	speed_btn.custom_minimum_size = Vector2.ONE*hit
 	for item in [menu_btn] + shortcuts.values():
-		item.custom_minimum_size = Vector2(128,hit)
-		item.add_theme_font_size_override("font_size",20)
-	if modal != "": show_card(modal)
+		item.custom_minimum_size = Vector2(114,maxf(hit,85))
+	if modal != "": redraw_card()
 	_position()
 
 func _position():
@@ -315,9 +349,9 @@ func _position():
 		var item: Button = shortcuts[id]
 		item.reset_size()
 		if id in ["district","business"]:
-			item.position = menu_btn.position + Vector2(0,(1 if id=="district" else 2)*(hit+10))
+			item.position = menu_btn.position + Vector2(0,(1 if id=="district" else 2)*(item.size.y+10))
 		else:
-			item.position = Vector2(area.end.x-margin.x-item.size.x,pause_btn.position.y+(1 if id=="team" else 2)*(hit+10))
+			item.position = Vector2(area.end.x-margin.x-item.size.x,pause_btn.position.y+hit+10+(0 if id=="team" else item.size.y+10))
 	goal.reset_size()
 	goal.position = Vector2(area.position.x+22,area.end.y-goal.size.y-19)
 	message.reset_size()
@@ -336,7 +370,7 @@ func _position():
 		pin.reset_size()
 		pin.position = (at-Vector2(pin.size.x*0.5, pin.size.y)).round()
 		# Keep the label tap targets clear of the side rails on 4:3 tablets.
-		for shortcut in shortcuts.values():
+		for shortcut in [menu_btn] + shortcuts.values():
 			var boundary: Rect2 = shortcut.get_rect().grow(10)
 			if not shortcut.visible or not boundary.intersects(pin.get_rect()): continue
 			if boundary.get_center().x < area.get_center().x:
@@ -385,7 +419,7 @@ func _introduce(s: Dictionary, dt: float):
 		elif s.phase == "prep" and s.profile != "" and not s.profile_seen:
 			intro = w.t("Talep her gün değişir. Tariflere göz at.", "Demand changes daily. Check Recipes.")
 			s.profile_seen = true
-		elif sim.cashier_unlocked() and not s.cashier_seen:
+		elif sim.cashier_unlocked() and not s.hire_cashier and not s.cashier_seen:
 			intro = w.t("Ekip ekranından kasiyer alabilirsin.", "Hire a cashier in Staff during prep.")
 			s.cashier_seen = true
 		elif sim.oven_unlocked() and not s.oven_seen and not s.oven_upgraded and flash<=0:
@@ -417,7 +451,7 @@ func sync(dt: float):
 		sim.mastery_just_earned = false
 		flash = 0
 		# The sale that unlocks the cashier can also close the shift.
-		cashier_in_report = sim.cashier_unlocked() and not s.cashier_seen
+		cashier_in_report = sim.cashier_unlocked() and not s.hire_cashier and not s.cashier_seen
 		if cashier_in_report:
 			s.cashier_seen = true
 			game.save_game()
@@ -434,13 +468,18 @@ func sync(dt: float):
 	for id in shortcuts:
 		var item: Button = shortcuts[id]
 		item.text = w.t("Görevler","Orders") if id == "district" else w.name_of(id)
-		if id == "district" and sim.order_pending(): item.text += " · " + str(s.order.id)
-		if id == "market" and not s.reward_offer.is_empty(): item.text += "  +" + str(s.reward_offer.amount)
+		if shortcut_badges.has(id):
+			var badge: Label = shortcut_badges[id]
+			if id=="market":
+				badge.text = "" if game.commerce.bridge == null or s.reward_offer.is_empty() else "+%d" % s.reward_offer.amount
+			else:
+				badge.text = str(s.order.id) if sim.order_pending() else ""
+			badge.get_parent().visible = not badge.text.is_empty()
 		item.visible = s.phase != "report" and not s.rescue
 	menu_btn.text = w.t("Gün sonu raporu","Daily report") if s.phase=="report" else w.name_of("menu")
 	var hint: Array = w.hint(sim)
 	var guide: bool = w.guiding(s)
-	var next: String = hint[0] if guide else ""
+	var next: String = hint[0] if guide or (not s.skipped and w.second_tray(s)) else ""
 	goal_text.text = hint[1]
 	if guide and s.phase != "report":
 		var step: int = 4 if s.phase == "open" else (3 if not s.oven.is_empty() else (2 if s.bench.get("left",1) <= 0 else 1))
@@ -466,7 +505,9 @@ func sync(dt: float):
 	for id in pins:
 		var label: Label = pins[id].label
 		var value: String = w.name_of(id)
-		if id in ["bench","oven"] and not s[id].is_empty():
+		if id == "oven" and s.transfer > 0:
+			value = w.t("Çırak taşıyor","Restocking")
+		elif id in ["bench","oven"] and not s[id].is_empty():
 			value = w.seconds(s[id].left) if s[id].left > 0 else w.t("Hazır","Ready")
 		elif id == "shelf":
 			value += "  %d/%d" % [sim.shelf_count(), sim.capacity()]
@@ -489,6 +530,10 @@ func sync(dt: float):
 	target = next
 	if modal != "" and modal not in ["pause","welcome","help","looks","report"] and dirty:
 		redraw_card()
+	if is_instance_valid(shift_time):
+		shift_time.text = w.clock(s.left)
+	if is_instance_valid(patience) and not s.queue.is_empty():
+		patience.text = w.t("Sabır  ·  ","Patience  ·  ") + w.seconds(s.queue[0].left)
 	if countdown != null and is_instance_valid(countdown):
 		if modal in ["bench","oven"] and not s[modal].is_empty():
 			var left: float = s[modal].left
@@ -610,6 +655,7 @@ func hide_card():
 	game.commerce.enter("")
 	trail.clear()
 	modal = ""
+	pending_scroll = -1
 	details = false
 	blocked_until = Time.get_ticks_msec()+240
 	if is_instance_valid(popup):
@@ -638,24 +684,37 @@ func visit(id: String, key := ""):
 	show_card(id)
 
 func redraw_card():
-	var previous: String = modal
-	var offset: int = body.get_parent().scroll_vertical
-	show_card(previous)
+	# Several changes may arrive before the replacement scroll container has been laid out.
+	if modal == "": return
+	if modal == "looks":
+		show_card(modal)
+		return
+	if not is_instance_valid(body): return
+	var offset: int = pending_scroll if pending_scroll >= 0 else body.get_parent().scroll_vertical
+	show_card(modal)
+	pending_scroll = offset
 	var instance: int = body.get_instance_id()
-	get_tree().process_frame.connect(func(): _scroll_to(instance,offset),CONNECT_ONE_SHOT)
+	_after_layout(_scroll_to.bind(instance,offset))
+
+func _after_layout(callback: Callable):
+	# Separate callbacks can be pending when two native events arrive together.
+	get_tree().process_frame.connect(func():
+		if callback.is_valid(): callback.call()
+	,CONNECT_ONE_SHOT)
 
 func _scroll_to(instance: int, offset: int):
 	if is_instance_valid(body) and body.get_instance_id() == instance and body.is_inside_tree():
 		body.get_parent().scroll_vertical = offset
+		pending_scroll = -1
 
 func _fit_card(instance: int, margins: int):
 	# Several native events can arrive before the next layout pass.
 	if not is_instance_valid(body) or body.get_instance_id()!=instance or not body.is_inside_tree(): return
 	var scroll: ScrollContainer = body.get_parent()
 	var stack: VBoxContainer = scroll.get_parent()
-	var center: CenterContainer = stack.get_parent().get_parent()
-	var max_h: float = center.size.y - stack.get_child(0).get_combined_minimum_size().y - footer.get_combined_minimum_size().y - margins
-	scroll.custom_minimum_size.y = minf(max_h,body.get_combined_minimum_size().y+4)
+	# A CenterContainer can briefly grow to fit wrapped content during layout.
+	var max_h: float = area.size.y - game.commerce.reserve() - stack.get_child(0).get_combined_minimum_size().y - footer.get_combined_minimum_size().y - margins
+	scroll.custom_minimum_size.y = clampf(body.get_combined_minimum_size().y+4,0,maxf(0,max_h))
 
 func show_card(id: String):
 	if id == "":
@@ -670,6 +729,9 @@ func show_card(id: String):
 		look_preview = ""
 		game.bakery.show_look(sim.s.look)
 	dirty = false
+	pending_scroll = -1
+	shift_time = null
+	patience = null
 	countdown = null
 	progress = null
 	customer_id = -1
@@ -685,7 +747,7 @@ func show_card(id: String):
 	# These two labels sit behind the bottom edge of the preview.
 	goal.visible = id!="looks"
 	pins.shelf.pin.visible = id!="looks"
-	game.pause.manual = id == "pause"
+	game.pause.manual = id == "pause" or (id == "help" and "pause" in trail)
 	game.pause.panel = id not in ["pause","report"]
 	message.hide()
 	popup = ColorRect.new()
@@ -702,7 +764,7 @@ func show_card(id: String):
 	center.position = area.position
 	center.size = area.size - Vector2(0,game.commerce.reserve())
 	# Keep the last row above the fixed footer at the largest touch size.
-	var tight: bool = hit>100 and ((id in ["menu","counter"] and sim.s.pastry_unlocked) or (id=="bulk" and sim.bulk_pending()))
+	var tight: bool = id == "market" or hit>100 and ((id in ["menu","counter"] and sim.s.pastry_unlocked) or (id=="bulk" and sim.bulk_pending()))
 	var padding := 12 if tight else 20
 	var spacing := 10 if tight else 14
 	var bg := panel(LIGHT,32,25,padding,9)
@@ -722,20 +784,29 @@ func show_card(id: String):
 	if id in MARKS: header.add_child(Icon.new(id,50))
 	if id == "production_plan": header.add_child(Icon.new("shelf",50))
 	if id == "upgrade_oven": header.add_child(Icon.new("oven",50))
-	if id in ["report","market","welcome"]: header.add_child(Icon.new("sun",45))
-	if id in ["district","task","notebook","memories"]: header.add_child(Icon.new("goal",44,TEAL))
+	if id in ["report","welcome"]: header.add_child(Icon.new("sun",45))
+	if id == "menu" or shortcuts.has(id): header.add_child(Icon.new(id,54))
+	if id in ["task","notebook","memories"]: header.add_child(Icon.new("goal",44,TEAL))
 	if id == "mastery": header.add_child(Icon.new("goal",46,TEAL))
 	var title: String = w.name_of(id)
 	if id == "oven" and sim.s.oven_upgraded:
 		title = w.t("Geliştirilmiş fırın","Upgraded oven")
 	if id == "report":
 		title = w.t("Gün %d  ·  Kapanış","Day %d  ·  Closing") % sim.s.day
-	var heading := txt(title,27 if id == "bulk" else 32)
+	var heading := txt(title,27 if id == "bulk" else 32,INK,sim.s.phase=="open" and width<680)
 	heading.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(heading)
-	if id in ["business","team","store"]:
+	if sim.s.phase == "open" and not game.pause.manual:
+		var time_chip := panel(TEAL,18,12,5)
+		header.add_child(time_chip)
+		shift_time = txt(w.clock(sim.s.left),22,LIGHT)
+		time_chip.add_child(shift_time)
+	if id in ["business","team","store","market"]:
 		header.add_child(Icon.new("coin",36))
 		header.add_child(txt(str(sim.s.cash),26,TEAL))
+	if id == "market":
+		market_actions = hbox()
+		header.add_child(market_actions)
 	if id != "report":
 		var close := button("",back,"small","close")
 		close.size_flags_horizontal = SIZE_SHRINK_END
@@ -754,9 +825,11 @@ func show_card(id: String):
 	stack.add_child(footer)
 	Cards.build(self)
 	var refresh := _fit_card.bind(body.get_instance_id(),2*(padding+spacing)+36)
+	header.minimum_size_changed.connect(refresh)
+	footer.minimum_size_changed.connect(refresh)
 	body.minimum_size_changed.connect(refresh)
 	refresh.call()
-	get_tree().process_frame.connect(func(): refresh.call(),CONNECT_ONE_SHOT)
+	_after_layout(refresh)
 
 func choose(key: String):
 	recipe = key
