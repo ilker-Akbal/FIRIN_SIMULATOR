@@ -151,7 +151,7 @@ func finish():
 	marker("done" if errors == 0 else "failed","PASS" if errors == 0 else "FAIL")
 
 func cancellation_run() -> bool:
-	return OS.has_feature("ios") and OS.has_feature("simulator") and ProjectSettings.get_setting("firin_qa/dialog","") in ["buy","restore"]
+	return OS.has_feature("ios") and OS.has_feature("simulator") and ProjectSettings.get_setting("firin_qa/dialog","") in ["buy","restore","reward"]
 
 func native_cancellations():
 	# Only in a new signed-out Simulator with the external Cancel-only UI test.
@@ -166,6 +166,14 @@ func native_cancellations():
 	while (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
 	var action: String = ProjectSettings.get_setting("firin_qa/dialog")
+	if action == "reward":
+		check(c.ads_allowed and h.buttons.has("reward"),"demo reward available with consent")
+		if errors: return
+		press("reward")
+		# The host checks the SDK's impression event and captures the system
+		# screen independently of the render loop behind the fullscreen ad.
+		await get_tree().create_timer(60).timeout
+		return
 	var fresh: bool = c.environment == "" and not c.overlay and h.buttons.has("restore")
 	if action == "buy": fresh = fresh and c.prices.has(PACK) and h.buttons.has(PACK)
 	check(fresh,"StoreKit action available before first purchase")
@@ -268,6 +276,11 @@ func native_screens():
 		h.body.get_parent().scroll_vertical = int(tile.position.y)
 		await capture(lang+"-banners","market")
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+		if OS.has_feature("ios") and lang=="tr":
+			check(c.qa_ads and h.buttons.has("ad_debug"),"internal-only ad diagnostics")
+			press("ad_debug")
+			await capture("tr-ad-debug","ad_debug")
+			h.back()
 		h.visit("district","S")
 		await capture(lang+"-school","district")
 		h.visit("task","S1")

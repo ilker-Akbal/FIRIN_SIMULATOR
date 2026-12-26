@@ -612,7 +612,7 @@ func back():
 	if modal == "welcome":
 		commit("skip")
 		return
-	if modal in ["market","district","task","withdraw","notebook","memories","mastery","looks","team","business","help","upgrade","upgrade_oven","production_plan"] and not trail.is_empty():
+	if modal in ["market","ad_debug","district","task","withdraw","notebook","memories","mastery","looks","team","business","help","upgrade","upgrade_oven","production_plan"] and not trail.is_empty():
 		show_card(trail.pop_back())
 		return
 	if modal in ["production_plan","upgrade"]:
@@ -678,6 +678,7 @@ func apply_look(action: String, id: String):
 
 func visit(id: String, key := ""):
 	if game.commerce.overlay or id == modal: return
+	if id == "ad_debug" and not game.commerce.qa_ads: return
 	if id == "task": mission = key
 	if id == "district": chapter = "F" if key == "" else key
 	if modal != "": trail.append(modal)
@@ -717,6 +718,7 @@ func _fit_card(instance: int, margins: int):
 	scroll.custom_minimum_size.y = clampf(body.get_combined_minimum_size().y+4,0,maxf(0,max_h))
 
 func show_card(id: String):
+	if id == "ad_debug" and not game.commerce.qa_ads: return
 	if id == "":
 		hide_card()
 		return
@@ -770,7 +772,7 @@ func show_card(id: String):
 	var bg := panel(LIGHT,32,25,padding,9)
 	bg.mouse_filter = MOUSE_FILTER_STOP
 	var width := 552
-	if id in ["market","district","task","withdraw","notebook","memories","team","business","menu","store"]:
+	if id in ["market","ad_debug","district","task","withdraw","notebook","memories","team","business","menu","store"]:
 		width = int(minf(area.size.x-36,1152 if id=="market" else 954))
 	if id in ["bench","counter","welcome"]: width = 712
 	if id == "report" and sim.s.day >= 2: width = 644
@@ -784,7 +786,7 @@ func show_card(id: String):
 	if id in MARKS: header.add_child(Icon.new(id,50))
 	if id == "production_plan": header.add_child(Icon.new("shelf",50))
 	if id == "upgrade_oven": header.add_child(Icon.new("oven",50))
-	if id in ["report","welcome"]: header.add_child(Icon.new("sun",45))
+	if id in ["report","welcome","ad_debug"]: header.add_child(Icon.new("sun",45))
 	if id == "menu" or shortcuts.has(id): header.add_child(Icon.new(id,54))
 	if id in ["task","notebook","memories"]: header.add_child(Icon.new("goal",44,TEAL))
 	if id == "mastery": header.add_child(Icon.new("goal",46,TEAL))
@@ -823,7 +825,10 @@ func show_card(id: String):
 	scroll.add_child(body)
 	footer = vbox(10)
 	stack.add_child(footer)
-	Cards.build(self)
+	if id == "ad_debug":
+		Cards.Market.ad_debug(self)
+	else:
+		Cards.build(self)
 	var refresh := _fit_card.bind(body.get_instance_id(),2*(padding+spacing)+36)
 	header.minimum_size_changed.connect(refresh)
 	footer.minimum_size_changed.connect(refresh)

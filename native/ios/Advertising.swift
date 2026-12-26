@@ -18,6 +18,16 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         placement && adSDKReady && consentChecked && ConsentInformation.shared.canRequestAds
     }
 
+    private func consentState() {
+        switch ConsentInformation.shared.consentStatus {
+        case .notRequired: adCheck("ump", "not_required")
+        case .required: adCheck("ump", "required")
+        case .obtained: adCheck("ump", "obtained")
+        default: adCheck("ump", "unknown")
+        }
+        adCheck("can_request", ConsentInformation.shared.canRequestAds ? "yes" : "no")
+    }
+
     private func consent(_ action: String) async {
         defer { checkingConsent = false }
         consentChecked = false
@@ -43,9 +53,11 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
             }
             guard Self.current === self, placement else { status(action, "unavailable"); return }
             consentChecked = true
+            consentState()
             trace(ConsentInformation.shared.canRequestAds ? "UMP canRequestAds true" : "UMP canRequestAds false")
             if placement && ConsentInformation.shared.canRequestAds && !adSDKStarted {
                 adSDKStarted = true
+                adCheck("sdk", "starting")
                 let sdk = MobileAds.shared
                 sdk.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
                 sdk.requestConfiguration.coarseLocationCollectionEnabled = false
@@ -53,11 +65,14 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
                 sdk.disableMediationInitialization()
                 _ = await sdk.start()
                 adSDKReady = true
+                adCheck("sdk", "ready")
                 trace("Google Mobile Ads started")
             }
             if ConsentInformation.shared.canRequestAds && !adSDKReady { issue = "sdk" }
         } catch {
             if (error as NSError).domain == NSURLErrorDomain { issue = "network" }
+            consentState()
+            adCheck("ump", "error \((error as NSError).code)")
             trace("UMP failed code \((error as NSError).code)")
             status(action, "error")
         }
@@ -96,6 +111,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         let width = floor(area.width)
         guard !area.isNull, width >= 320, area.height > 0 else {
             hideBanner()
+            adCheck("banner", "size")
             send("banner_state", ["status": "size"])
             return
         }
@@ -111,6 +127,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         trace("Banner available \(Int(width))x\(Int(area.height)), requested \(Int(size.size.width))x\(Int(size.size.height))")
         guard size.size.height > 0, size.size.height <= area.height, size.size.width > 0, size.size.width <= width else {
             hideBanner()
+            adCheck("banner", "size")
             send("banner_state", ["status": "size"])
             return
         }
@@ -129,14 +146,17 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         view.isHidden = true
         banner = view
         window.addSubview(view)
+        adCheck("banner", "requested")
         view.load(request())
     }
 
     func bannerViewDidReceiveAd(_ view: BannerView) {
         guard view === banner, canRequest, slot != nil, !noBanners, overlay == nil else { return }
+        adCheck("banner", "loaded")
         layoutBanner()
         if banner === view {
             view.isHidden = false
+            adCheck("banner", "visible")
             trace("Banner received and visible")
             send("banner_state", ["status": "visible"])
         }
@@ -146,6 +166,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         if view === banner {
             hideBanner()
             trace("Banner failed code \((error as NSError).code)")
+            adCheck("banner", "failed \((error as NSError).code)")
             // Never forward user identifiers or the raw SDK error.
             send("banner_state", ["status": "failed", "code": (error as NSError).code])
         }
@@ -153,6 +174,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
 
     private func loadReward(_ id: String) {
         guard let unit = Bundle.main.object(forInfoDictionaryKey: "FirinRewardedUnit") as? String else {
+            adCheck("reward", "failed")
             finishReward("unavailable")
             return
         }
@@ -161,34 +183,55 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 30_000_000_000)
             guard let self, self.attempt == id, self.rewarded == nil else { return }
+            self.adCheck("reward", "timeout")
             self.finishReward("unavailable")
         }
         Task { [weak self] in
             guard let self else { return }
             do {
+                adCheck("reward", "requested")
                 let ad = try await RewardedAd.load(with: unit, request: request())
                 guard attempt == id else { return }
-                guard canRequest, let root = presenter else { finishReward("unavailable"); return }
+                adCheck("reward", "loaded")
+                guard canRequest, let root = presenter else {
+                    adCheck("reward", "failed")
+                    finishReward("unavailable")
+                    return
+                }
                 rewarded = ad
                 ad.fullScreenContentDelegate = self
                 ad.present(from: root) { [weak self, weak ad] in
                     guard let self, let ad, self.rewarded === ad,
                           self.attempt == id, !self.didEarn else { return }
                     self.didEarn = true
+                    self.adCheck("reward", "earned")
                     self.send("earned", ["attempt": id])
                 }
             } catch {
-                if attempt == id { finishReward("unavailable") }
+                if attempt == id {
+                    adCheck("reward", "failed \((error as NSError).code)")
+                    finishReward("unavailable")
+                }
             }
         }
     }
 
+    func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
+        if rewarded === ad { adCheck("reward", "visible") }
+    }
+
     func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
-        if rewarded === ad { finishReward(nil) }
+        if rewarded === ad {
+            adCheck("reward", didEarn ? "closed" : "cancelled")
+            finishReward(nil)
+        }
     }
 
     func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
-        if rewarded === ad { finishReward("error") }
+        if rewarded === ad {
+            adCheck("reward", "failed \((error as NSError).code)")
+            finishReward("error")
+        }
     }
 
     private func finishReward(_ failure: String?) {

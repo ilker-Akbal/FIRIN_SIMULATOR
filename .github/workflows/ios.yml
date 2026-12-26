@@ -18,7 +18,7 @@ on:
       target:
         description: Simulator check to run
         type: choice
-        options: [all, devices, iphone, iphone12, ipad, probe, cancel, restore, storekit]
+        options: [all, devices, iphone, iphone12, ipad, probe, cancel, restore, reward, storekit]
         default: all
       build_number:
         description: Unused Apple build number, required for signed builds
@@ -129,9 +129,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","iphone12","cancel","restore"]' || inputs.target == 'devices' && '["iphone","ipad","iphone12"]' || format('["{0}"]', inputs.target)) }}
+        device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","iphone12","cancel","restore","reward"]' || inputs.target == 'devices' && '["iphone","ipad","iphone12"]' || format('["{0}"]', inputs.target)) }}
     # Isolate the system sign-in dialog from Intel host screenshot stalls.
-    runs-on: ${{ (matrix.device == 'restore' || matrix.device == 'cancel') && 'macos-15' || 'macos-15-intel' }}
+    runs-on: macos-15
     timeout-minutes: 48
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer

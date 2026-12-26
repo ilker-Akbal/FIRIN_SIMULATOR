@@ -16,6 +16,19 @@ var placement := {}
 var banner_state := ""
 var banner_code := -1
 var ads_issue := ""
+var qa_ads := false
+var ad_checks := {}
+var ad_log := []
+# Native QA only. Never retain raw payloads, error descriptions, transaction
+# tokens or identifiers, even on a debug device.
+const QA_STATES := {
+	"rights":["checking","owned","revoked","none","unknown"],
+	"ump":["unknown","required","obtained","not_required","error"],
+	"can_request":["yes","no"],
+	"sdk":["starting","ready"],
+	"banner":["requested","loaded","visible","size","failed","removed"],
+	"reward":["requested","loaded","visible","earned","closed","cancelled","timeout","failed"]
+}
 var in_slot := false
 var attempt := ""
 var offer_id := ""
@@ -147,7 +160,7 @@ func _refresh():
 	_banner()
 	if was_native and not game.pause.native: game.skip_step = true
 	var hud = game.hud
-	if hud.modal in ["market","report","task","district"]:
+	if hud.modal in ["market","report","task","district","ad_debug"]:
 		hud.redraw_card()
 
 func _persist() -> bool:
@@ -199,6 +212,24 @@ func _receive(raw: String):
 	var event = JSON.parse_string(raw)
 	if not event is Dictionary: return
 	match event.get("type"):
+		"ad_qa":
+			var key = event.get("key")
+			var value = event.get("value")
+			if not key is String or not QA_STATES.has(key) or not value is String or value.length()>24: return
+			var parts: PackedStringArray = value.split(" ")
+			if parts.is_empty() or parts[0] not in QA_STATES[key] or parts.size()>2: return
+			if parts.size()==2:
+				if parts[0] not in ["failed","error"] or parts[1].length()>6 or not parts[1].is_valid_int(): return
+				value = parts[0]+" "+str(int(parts[1]))
+			var first_qa := not qa_ads
+			qa_ads = true
+			ad_checks[key] = value
+			var line: String = key+" "+value
+			if ad_log.is_empty() or ad_log.back()!=line:
+				ad_log.append(line)
+				if ad_log.size()>16: ad_log.pop_front()
+			if game.hud.modal=="ad_debug" or (first_qa and game.hud.modal=="market"): game.hud.redraw_card()
+			return
 		"ready":
 			var env = event.get("environment")
 			if env not in game.sim.STORE_ENVIRONMENTS or (env == "mock" and not game.testing): return

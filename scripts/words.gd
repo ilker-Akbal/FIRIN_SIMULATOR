@@ -29,6 +29,7 @@ func name_of(key: String) -> String:
 		"looks": return t("Dükkân görünümü", "Shop appearance")
 		"mastery": return t("Ustalık hedefi", "Mastery goal")
 		"market": return t("Mağaza","Store")
+		"ad_debug": return t("Reklam tanısı","Ad diagnostics")
 		"district": return t("Mahalle Siparişleri","Neighborhood Orders")
 		"task": return t("Sipariş kartı","Order details")
 		"withdraw": return t("İptal edilsin mi?","Cancel this order?")
@@ -46,6 +47,34 @@ func name_of(key: String) -> String:
 		"rescue": return t("İşçilik siparişi", "Baking contract")
 		"cancel_rescue": return t("Siparişi iptal et", "Cancel contract")
 	return key
+
+func ad_status(value: String) -> String:
+	var parts := value.split(" ",false,1)
+	if parts.is_empty(): return t("Bilinmiyor","Unknown")
+	match parts[0]:
+		"checking": return t("Kontrol ediliyor","Checking")
+		"owned": return t("Hak doğrulandı","Entitlement verified")
+		"revoked": return t("Hak geri alındı","Revoked")
+		"none": return t("Hak görülmedi","No entitlement observed")
+		"required": return t("İzin gerekiyor","Consent required")
+		"obtained": return t("İzin yanıtı alındı","Consent response obtained")
+		"not_required": return t("İzin gerekmiyor","Consent not required")
+		"yes": return t("Evet","Yes")
+		"no": return t("Hayır","No")
+		"starting": return t("Başlatılıyor","Starting")
+		"ready": return t("Hazır","Ready")
+		"requested": return t("İstek gönderildi","Requested")
+		"loaded": return t("Yüklendi","Loaded")
+		"visible": return t("Gösterildi","Shown")
+		"size": return t("Alan yetersiz","Insufficient space")
+		"earned": return t("Ödül kazanıldı","Reward earned")
+		"closed": return t("Kapatıldı","Closed")
+		"cancelled": return t("İptal edildi","Cancelled")
+		"timeout": return t("Zaman aşımı","Timed out")
+		"removed": return t("Kaldırıldı","Removed")
+		"failed","error":
+			return t("Hata","Error") + ("  ·  " + parts[1] if parts.size() == 2 else "")
+	return t("Bilinmiyor","Unknown")
 
 func reason(code: String) -> String:
 	match code:

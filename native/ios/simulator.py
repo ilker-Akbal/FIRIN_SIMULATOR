@@ -22,6 +22,7 @@ diagnostics = ThreadPoolExecutor(max_workers=2)
 MODELS["cancel"] = MODELS["iphone"]
 MODELS["iphone12"] = "iPhone 12"
 MODELS["restore"] = "iPhone SE (3rd generation)"
+MODELS["reward"] = MODELS["restore"]
 
 
 def note(message):
@@ -247,6 +248,32 @@ def check_qa(device):
         best_effort(screenshot, device, "qa")
 
 
+def check_reward(device):
+    # Only Google's sample unit on a new, signed-out Simulator. No ad taps.
+    import plistlib
+    info = plistlib.loads((QA_APP / "Info.plist").read_bytes())
+    if info.get("FirinRewardedUnit") != "ca-app-pub-3940256099942544/1712485313":
+        raise RuntimeError("Demo rewarded ad required")
+    install(device, QA_APP)
+    _, data = launch(device, "reward")
+    try:
+        stages = data / "tmp/FirinStages.log"
+        deadline = time.monotonic() + 270
+        while time.monotonic() < deadline:
+            trace = stages.read_text() if stages.exists() else ""
+            if "QA reward visible" in trace:
+                note("Google demo rewarded impression callback")
+                time.sleep(2)
+                screenshot(device, "rewarded")
+                return
+            if "QA reward failed" in trace or "QA reward timeout" in trace or next(data.rglob("ios-failed.txt"), None):
+                break
+            time.sleep(0.5)
+        raise RuntimeError("No rewarded impression callback")
+    finally:
+        collect(data, "reward")
+
+
 def check_dialogs(device):
     install(device, QA_APP)
     data = Path(sim("get_app_container", device, BUNDLE, "data"))
@@ -314,6 +341,9 @@ def run(name, runtime, attempt):
         note(f"{name} {runtime} clean attempt {attempt}")
         sim("boot", device)
         sim("bootstatus", device, "-b", timeout=600)
+        if SIZE == "reward":
+            check_reward(device)
+            return
         if SIZE in ("cancel", "restore"):
             check_dialogs(device)
             return
@@ -359,9 +389,9 @@ subprocess.run(["codesign", "--force", "--sign", "-", APP], check=True)
 QA_APP = QA.parent / "Firin.app"
 shutil.copytree(APP, QA_APP)
 shutil.copyfile(QA, QA_APP / "Firin.pck")
-if SIZE in ("cancel", "restore"):
+if SIZE in ("cancel", "restore", "reward"):
     with (QA_APP / "override.cfg").open("a") as config:
-        action = "buy" if SIZE == "cancel" else "restore"
+        action = "buy" if SIZE == "cancel" else SIZE
         config.write(f'\n[firin_qa]\ndialog="{action}"\n')
 subprocess.run(["codesign", "--force", "--sign", "-", QA_APP], check=True)
 def inventory(kind):

@@ -79,6 +79,7 @@ if [[ "$1" == prepare ]]; then
     run_godot --import
     run_godot --export-release iOS "$xcode/Firin.ipa"
     args=(--number "${BUILD_NUMBER:-2}")
+    if [[ "$MODE" == testflight ]]; then args+=(--internal-qa); fi
     if [[ "$MODE" != unsigned ]]; then args+=(--signed --verified-test-traffic); fi
     python3 "$native/prepare.py" "$xcode" "${args[@]}"
     plutil -lint "$xcode/Firin/Firin-Info.plist" "$xcode/PrivacyInfo.xcprivacy"
@@ -138,7 +139,7 @@ PY
         xcodebuild -quiet -exportArchive -archivePath "$archive" -exportOptionsPlist "$temp/ExportOptions.plist" \
             -exportPath "$temp/distribution"
         cp "$temp/distribution/Firin.ipa" "$output/Firin.ipa"
-        python3 - "$native" "$output/Firin.ipa" "$BUILD_NUMBER" "$profile_uuid" <<'PY'
+        python3 - "$native" "$output/Firin.ipa" "$BUILD_NUMBER" "$profile_uuid" "$MODE" <<'PY'
 import plistlib
 import sys
 import zipfile
@@ -160,6 +161,10 @@ with zipfile.ZipFile(sys.argv[2]) as ipa:
             or int(info.get("DTXcode", "0")) < 2700 or info.get("MinimumOSVersion") != "15.0"):
         raise SystemExit("Unexpected iOS SDK, Xcode or minimum OS in exported IPA")
     print("IPA", sdk, "Xcode", info["DTXcode"], "minimum iOS", info["MinimumOSVersion"])
+    if bool(info.get("FirinInternalQA")) != (sys.argv[5] == "testflight"):
+        raise SystemExit("Unexpected internal diagnostics flag")
+    print("Verified IPA version", info["CFBundleShortVersionString"], "build", info["CFBundleVersion"],
+          "internal diagnostics", bool(info.get("FirinInternalQA")))
     if (info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"]) != ids(True):
         raise SystemExit("Unexpected IPA ad units")
     if any(p.lower().endswith((".p12", ".p8", ".pem", ".key", ".bak", "bakery.json", "qa.pck"))

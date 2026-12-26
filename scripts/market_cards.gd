@@ -124,7 +124,41 @@ static func market(h):
 		if s.day >= 2 and c.needs_privacy: service(h,links,"privacy",w.t("Gizlilik tercihleri","Privacy options"))
 		if not c.querying and c.prices.size() < 2:
 			service(h,h.body,"products",w.t("Ürünleri tekrar yükle","Reload products"))
+	if c.qa_ads:
+		h.body.add_child(h.button(w.name_of("ad_debug")+"  ·  TEST",h.visit.bind("ad_debug"),"soft","ad_debug"))
 	if c.status != "": text(h,state(w,c.status),true,h.footer)
+
+static func ad_debug(h):
+	var c = h.game.commerce
+	if not c.qa_ads: return
+	var w = h.w
+	var checks: Dictionary = c.ad_checks
+	var labels := {
+		"rights":w.t("Banner kaldırma · Son sorgu","Banner removal · Last check"),
+		"cached":w.t("Oyunda uygulanan hak","Entitlement applied in game"),
+		"ump":w.t("UMP izin durumu","UMP consent status"),
+		"can_request":w.t("Reklam isteği · canRequestAds","Can request ads · canRequestAds"),
+		"sdk":w.t("AdMob SDK başlangıcı","AdMob SDK startup"),
+		"banner":w.t("Banner · Son sonuç","Banner · Last result"),
+		"reward":w.t("Ödüllü reklam · Son sonuç","Rewarded ad · Last result")}
+	var panel = h.panel(h.PALE,18,18,12)
+	h.body.add_child(panel)
+	var rows = h.vbox(5)
+	panel.add_child(rows)
+	for key in labels:
+		var row = h.hbox()
+		rows.add_child(row)
+		row.add_child(h.txt(labels[key],20,h.INK,true))
+		var result: String = checks.get(key,"unknown")
+		if key == "cached": result = "yes" if c.owned("remove_banners") else "no"
+		var value = h.txt(w.ad_status(result),20,h.RUST if result.begins_with("failed") or result.begins_with("error") else h.TEAL,true)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(value)
+	text(h,w.t("Mağazadan çıkınca banner gizlenir. Bu ekran son sonuçları gösterir ve reklam isteği göndermez.","Leaving the store hides the banner. This screen shows the latest results without requesting ads."))
+	text(h,w.t("Son sorguda hak görülmemesi, satın alma olmadığını kanıtlamaz.","An empty entitlement check does not rule out a purchase."))
+	if not c.ad_log.is_empty():
+		text(h,w.t("Son olaylar","Recent events"),true)
+		text(h,"\n".join(c.ad_log))
 
 static func chapter_name(w,id: String) -> String:
 	match id:

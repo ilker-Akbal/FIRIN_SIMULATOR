@@ -12,6 +12,7 @@ profile_uuid="$(python3 - <<'PY'
 from datetime import datetime, timezone
 from pathlib import Path
 import plistlib
+import os
 import uuid
 profile = plistlib.loads(Path("profile.plist").read_bytes())
 bundle = "com.firinsimulator.bakery"
@@ -25,6 +26,7 @@ if str(uuid.UUID(profile["UUID"])) != profile["UUID"].lower() or not profile["Na
     raise SystemExit("Invalid profile identifier or name")
 Path("ExportOptions.plist").write_bytes(plistlib.dumps(dict(
     method="app-store-connect", destination="export", signingStyle="manual", teamID=team,
+    testFlightInternalTestingOnly=os.environ["MODE"] == "testflight",
     signingCertificate="Apple Distribution", provisioningProfiles={bundle:profile["Name"]},
     manageAppVersionAndBuildNumber=False, uploadSymbols=True)))
 print(profile["UUID"])

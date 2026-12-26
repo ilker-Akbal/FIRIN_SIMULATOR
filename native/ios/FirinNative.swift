@@ -55,6 +55,17 @@ final class FirinNative: NSObject {
     private var rewarded: RewardedAd?
     private var attempt: String?
     private var didEarn = false
+    private var observedBannerRight = "checking"
+
+    // The simulator and the internal-only TestFlight export are the only
+    // sources of this signal. No payload includes an account or transaction.
+    func adCheck(_ key: String, _ value: String) {
+#if !targetEnvironment(simulator)
+        guard Bundle.main.object(forInfoDictionaryKey: "FirinInternalQA") as? Bool == true else { return }
+#endif
+        send("ad_qa", ["key": key, "value": value])
+        trace("QA \(key) \(value)")
+    }
 
     init(_ generation: UInt64) {
         self.generation = generation
@@ -94,6 +105,7 @@ final class FirinNative: NSObject {
         case "start":
             guard updates == nil, Bundle.main.bundleIdentifier == bundleID else { return }
             trace("start from loaded scene, listening for updates")
+            adCheck("rights", "checking")
             updates = Task { [weak self] in
                 for await result in Transaction.updates {
                     guard let self, !Task.isCancelled else { return }
@@ -242,7 +254,12 @@ extension FirinNative {
 
     private func deliver(_ transaction: Transaction, as key: String) {
         let token = String(transaction.id)
-        if key == "remove_banners" { noBanners = true; hideBanner() }
+        if key == "remove_banners" {
+            noBanners = true
+            hideBanner()
+            observedBannerRight = "owned"
+            adCheck("rights", observedBannerRight)
+        }
         unfinished[token] = transaction
         send("purchase", ["product": key, "token": token])
     }
@@ -257,7 +274,11 @@ extension FirinNative {
         revision += 1
         if transaction.revocationDate != nil {
             unfinished.removeValue(forKey: String(transaction.id))
-            if key == "remove_banners" { noBanners = false }
+            if key == "remove_banners" {
+                noBanners = false
+                observedBannerRight = "revoked"
+                adCheck("rights", observedBannerRight)
+            }
             send("rights", ["products": [String](), "complete": false, "revoked": key])
             if overlay == "buy" { status("buy", "unavailable") }
             return false
@@ -285,6 +306,12 @@ extension FirinNative {
         }
         guard currentRevision == revision, Self.current === self else { return false }
         trace("currentEntitlements end, unfinished begin")
+        if grants.contains("remove_banners") {
+            observedBannerRight = "owned"
+        } else if observedBannerRight != "revoked" {
+            observedBannerRight = verified ? "none" : "unknown"
+        }
+        adCheck("rights", observedBannerRight)
         if !grants.isEmpty {
             if grants.contains("remove_banners") { noBanners = true; hideBanner() }
             send("rights", ["products": grants.sorted(), "complete": false])

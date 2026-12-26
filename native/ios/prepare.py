@@ -31,11 +31,14 @@ def ids(signed):
             "ca-app-pub-3940256099942544/1712485313")
 
 
-def configure_plist(root, signed):
+def configure_plist(root, signed, diagnostics=False):
     path = root / "Firin" / "Firin-Info.plist"
     info = plistlib.loads(path.read_bytes())
     info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"] = ids(signed)
     info["GADDelayAppMeasurementInit"] = True
+    info.pop("FirinInternalQA", None)
+    if diagnostics:
+        info["FirinInternalQA"] = True
     info["SKAdNetworkItems"] = [{"SKAdNetworkIdentifier": key + ".skadnetwork"} for key in SKAD]
     info["CFBundleLocalizations"] = ["tr", "en"]
     for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryUsageDescription"):
@@ -175,6 +178,7 @@ if __name__ == "__main__":
     parser.add_argument("--number", default="2")
     parser.add_argument("--signed", action="store_true")
     parser.add_argument("--verified-test-traffic", action="store_true")
+    parser.add_argument("--internal-qa", action="store_true")
     parser.add_argument("--privacy", type=Path)
     args = parser.parse_args()
     if args.privacy:
@@ -184,5 +188,5 @@ if __name__ == "__main__":
             parser.error("Confirm AdMob test-app version or registered devices for the candidate first")
         if not re.fullmatch(r"[1-9][0-9]{0,3}", args.number):
             parser.error("A positive build number up to four digits is required")
-        configure_plist(args.root, args.signed)
+        configure_plist(args.root, args.signed, args.internal_qa)
         configure_xcode(args.root, args.number, args.signed)
