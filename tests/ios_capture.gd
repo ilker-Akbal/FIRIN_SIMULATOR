@@ -223,7 +223,14 @@ func native_cancellations():
 	check(c.activity == "" and not c.overlay and not game.pause.native and not c.owned(PACK)
 		and not c.owned(BANNERS) and not sim.neighborhood_owned,action+" releases native pause without grants")
 	if c.activity != "" or c.overlay: return
+	deadline = Time.get_ticks_msec()+160000
+	while not FileAccess.file_exists("user://ios-cancel-tapped.txt") and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	check(FileAccess.file_exists("user://ios-cancel-tapped.txt"),"system Cancel tap completed")
+	if errors: return
 	await capture("after-"+action,"pause" if action == "restore" else "market")
+	await settle()
+	check(h.modal == ("pause" if action == "restore" else "market"),"original card stays open after Cancel")
 	h.back()
 	await settle()
 	check(not game.pause.active() and h.modal == "","back to free play after native dialogs")

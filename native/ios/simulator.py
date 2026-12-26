@@ -311,6 +311,13 @@ def check_dialogs(device):
                         sheet_time = progress + 18
                     else:
                         sheet_time = None
+                # A StoreKit callback can arrive before XCTest returns from
+                # tap(). Keep the underlying card up until the driver is done.
+                if path and "User action " in report:
+                    ack = path.with_name("ios-cancel-tapped.txt")
+                    if not ack.exists() and next(data.parent.glob("*/tmp/firin-cancel-tapped"), None):
+                        ack.write_text("OK")
+                        note("Cancel tap completed by the system UI driver")
                 # XCUIScreen blocks during GPU initialization. Use simctl
                 # only after StoreKit begins the user-requested operation.
                 if sheet_time and time.monotonic() >= sheet_time and attempts < 4:

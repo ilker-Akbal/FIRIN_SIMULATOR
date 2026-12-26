@@ -62,6 +62,7 @@ final class StoreDialogs: XCTestCase {
                 continue
             }
             if cancelLabel(in: game, image: image) {
+                try Data().write(to: tmp.appendingPathComponent("firin-cancel-tapped"))
                 Thread.sleep(forTimeInterval: 65)
                 return
             }
@@ -71,6 +72,7 @@ final class StoreDialogs: XCTestCase {
                 if cancel.exists && cancel.isHittable {
                     cancel.tap()
                     print("FirinUI tapped Cancel on host \(index)")
+                    try Data().write(to: tmp.appendingPathComponent("firin-cancel-tapped"))
                     Thread.sleep(forTimeInterval: 65)
                     return
                 }
