@@ -22,7 +22,7 @@ run_godot() {
 if [[ "$1" == prepare ]]; then
     [[ "$MODE" == unsigned || "$MODE" == archive || "$MODE" == testflight ]]
     if [[ "$MODE" != unsigned ]]; then
-        [[ "$TEST_ADS_VERIFIED" == true && "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}$ && "$BUILD_NUMBER" -ge 3 ]] ||
+        [[ "$TEST_ADS_VERIFIED" == true && "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}$ && "$BUILD_NUMBER" -ge 4 ]] ||
             { echo "Confirm test traffic and an unused build number first."; exit 1; }
     fi
     if [[ "$MODE" == unsigned && "$SIMULATOR" == true ]]; then
@@ -78,7 +78,7 @@ if [[ "$1" == prepare ]]; then
     xcodebuild -create-xcframework "${libs[@]}" -output "$game/FirinStore.xcframework"
     run_godot --import
     run_godot --export-release iOS "$xcode/Firin.ipa"
-    args=(--number "${BUILD_NUMBER:-3}")
+    args=(--number "${BUILD_NUMBER:-4}")
     if [[ "$MODE" == testflight ]]; then args+=(--internal-qa); fi
     if [[ "$MODE" != unsigned ]]; then args+=(--signed --verified-test-traffic); fi
     python3 "$native/prepare.py" "$xcode" "${args[@]}"
@@ -120,7 +120,7 @@ elif [[ "$1" == archive ]]; then
     test "$(xcrun lipo -archs "$app/Firin")" = "arm64"
     test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.firinsimulator.bakery
     test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 1.0.0
-    test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "${BUILD_NUMBER:-3}"
+    test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "${BUILD_NUMBER:-4}"
     if [[ "$MODE" == testflight ]]; then
         test "$(plutil -extract FirinInternalQA raw "$app/Info.plist")" = true
     elif plutil -extract FirinInternalQA raw "$app/Info.plist" >/dev/null 2>&1; then

@@ -1,6 +1,6 @@
 # Günışığı Fırını · Build 3 sonrası mağaza ve reklamlar
 
-Bu çalışma [Build 3 kaynağından](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/722dea2449dfb47ccc29aa577c061a37a70d0682) ayrıldı. TestFlight’taki Build 3 yeni özellikleri içermez. Sürüm ve derleme sayaçları yeni paket için henüz değiştirilmedi.
+Bu çalışma [Build 3 kaynağından](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/722dea2449dfb47ccc29aa577c061a37a70d0682) ayrıldı. TestFlight’taki Build 3 yeni özellikleri içermez. RC5 için iOS 1.0.0 (4) ve Android versionCode 17 yapılandırıldı. Android sayacı yeni bir APK üretildiği anlamına gelmez.
 
 ## Oyun içindeki kurallar
 
@@ -49,7 +49,7 @@ AdMob’da iOS 1.0.0 test modu açık. İmzasız iOS ve Android debug Google dem
 
 ## Kişisel TestFlight denemesi ve yayın öncesi kontroller
 
-1. RC5 paketleri için sürümü ve henüz kullanılmayan sayaçları doğrula. Sıradaki adaylar iOS 1.0.0 (4) ve Android 17. Şema 11 kaydını yedekle. Test modunu tekrar doğrulayıp yalnız kişisel grupta yeni sürümü dene. Şema 12 kaydını eski sürümle açma.
+1. Şema 11 kaydını yedekle. Test modunu tekrar doğrulayıp yalnız kişisel grupta yeni sürümü dene. Şema 12 kaydını eski sürümle açma.
 2. Gün 1’de reklam olmamalı. İkinci gün oyun alanı, kuyruk, hedef ve kısayollar iPhone’un iki yatay yönünde de banner alanından ayrı kalmalı. [Google’ın yerleşim önerilerini](https://support.google.com/admob/answer/6275345) dikkate al. Test reklamını görsel olarak kontrol et. Canlı reklama dokunma. İki gün tamamla, raporu açıp kapat, yeni güne geç. Yeni vardiyada gecikmiş bir tam ekran reklam çıkmamalı. Çevrimdışı ve izin alınamayan durumda geçişi de dene.
 3. Ekipte önce reklamı kapat, ardından tamamla. İki çalışana ayrı ayrı uygulandığında maaş toplamı 42 → 24 → 0 olmalı. Ertesi gün ikisi de görevdeyse 42’ye dönmeli. Hız süresini 1×, 2×, duraklatma, arka plan, yeniden başlatma ve 10 dakikalık kazanımla kontrol et.
 4. Fiziksel iPhone’da sandbox ile 150’lik paketi iki kez al. Harcama ve satış yokken başlangıca göre fark +300 olmalı. Yeniden başlatıp kalıcı hakları geri yükle. Para tekrar eklenmemeli. 500 ve 1.200 paketlerinin fiyatlarını ve teslimini de doğrula. Reklam kaldırma hakkıyla oyun, mağaza, rapor ve gün geçişini kontrol et. İsteğe bağlı reklamlar açık kalmalı.
