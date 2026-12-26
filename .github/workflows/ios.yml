@@ -18,7 +18,7 @@ on:
       target:
         description: Simulator check to run
         type: choice
-        options: [all, devices, iphone, iphone12, ipad, probe, cancel, restore]
+        options: [all, devices, iphone, iphone12, ipad, probe, cancel, restore, storekit]
         default: all
       build_number:
         description: Unused Apple build number, required for signed builds
@@ -33,8 +33,21 @@ permissions:
   contents: read
 
 jobs:
+  storekit:
+    if: inputs.mode == 'unsigned' && inputs.simulator && inputs.target == 'storekit'
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify purchases, restoration and refund in Apple's local test store
+        run: bash tests/storekit/run.sh
+
   build:
-    if: inputs.reuse_run == '' && (inputs.mode == 'unsigned' || (github.ref == 'refs/heads/release/1.0.0-rc2' && inputs.test_ads_verified))
+    if: inputs.target != 'storekit' && inputs.reuse_run == '' && (inputs.mode == 'unsigned' || (github.ref == 'refs/heads/release/1.0.0-rc2' && inputs.test_ads_verified))
     # Godot 4.7.2 ships an x86_64-only iOS Simulator library.
     runs-on: ${{ inputs.mode == 'unsigned' && inputs.simulator && 'macos-15-intel' || 'xcode-27' }}
     timeout-minutes: 45
@@ -109,7 +122,7 @@ jobs:
 
   simulator:
     needs: build
-    if: "!cancelled() && inputs.mode == 'unsigned' && inputs.simulator && (needs.build.result == 'success' || inputs.reuse_run != '')"
+    if: "!cancelled() && inputs.mode == 'unsigned' && inputs.simulator && inputs.target != 'storekit' && (needs.build.result == 'success' || inputs.reuse_run != '')"
     permissions:
       contents: read
       actions: read

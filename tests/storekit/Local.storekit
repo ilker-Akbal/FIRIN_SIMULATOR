@@ -1,0 +1,31 @@
+{
+  "identifier": "70772E4E-9419-466B-920C-42C294A50016",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "10001",
+      "localizations": [
+        {"description": "Local test only", "displayName": "Remove banner ads", "locale": "en_US"}
+      ],
+      "productID": "com.firinsimulator.bakery.remove_banners",
+      "referenceName": "Local banners",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "10002",
+      "localizations": [
+        {"description": "Local test only", "displayName": "Neighborhood orders", "locale": "en_US"}
+      ],
+      "productID": "com.firinsimulator.bakery.neighborhood_orders",
+      "referenceName": "Local orders",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {"_locale": "en_US", "_storefront": "USA"},
+  "subscriptionGroups": [],
+  "version": {"major": 3, "minor": 0}
+}

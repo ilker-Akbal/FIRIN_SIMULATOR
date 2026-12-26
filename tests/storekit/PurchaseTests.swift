@@ -1,0 +1,117 @@
+import StoreKit
+import StoreKitTest
+import UIKit
+import XCTest
+
+#if !targetEnvironment(simulator)
+#error("The StoreKit QA target runs only on the simulator")
+#endif
+
+// The host has no ad SDK or Godot runtime. StoreKit itself is Apple's
+// framework, including verification and transaction update delivery.
+final class BannerView {}
+final class RewardedAd { var fullScreenContentDelegate: AnyObject? }
+
+extension FirinNative {
+    var presenter: UIViewController? { nil }
+    var canRequest: Bool { false }
+    @objc func hideBanner() {}
+    @objc func layoutBanner() {}
+    func consent(_ action: String) async { XCTFail("Unexpected consent request") }
+    func loadReward(_ id: String) { XCTFail("Unexpected ad request") }
+}
+
+private typealias Event = [String: Any]
+@MainActor private var events = [Event]()
+
+@MainActor
+func firin_emit(_ generation: UInt64, _ bytes: UnsafePointer<CChar>) {
+    guard generation == FirinNative.current?.generation,
+          let message = try? JSONSerialization.jsonObject(with: Data(String(cString: bytes).utf8)) as? Event
+    else { XCTFail("Invalid bridge event"); return }
+    events.append(message)
+}
+
+final class PurchaseTests: XCTestCase {
+    @MainActor
+    private func start(_ generation: UInt64) -> FirinNative {
+        FirinNative.current?.stop()
+        events.removeAll()
+        let bridge = FirinNative(generation)
+        FirinNative.current = bridge
+        bridge.handle("start", [:])
+        return bridge
+    }
+
+    @MainActor
+    private func event(_ type: String, matching: (Event) -> Bool = { _ in true }) async throws -> Event {
+        let deadline = Date(timeIntervalSinceNow: 45)
+        while Date() < deadline {
+            if let i = events.firstIndex(where: { $0["type"] as? String == type && matching($0) }) {
+                return events.remove(at: i)
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        // Avoid including tokens and transaction data in assertion logs.
+        let statuses = events.compactMap { $0["status"] as? String }
+        XCTFail("Missing local StoreKit event \(type), statuses \(statuses)")
+        throw CancellationError()
+    }
+
+    @MainActor
+    func testLocalStoreKit() async throws {
+        let config = try XCTUnwrap(Bundle.main.url(forResource: "Local", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: config)
+        session.resetToDefaultState()
+        session.disableDialogs = true
+        session.clearTransactions()
+        defer { FirinNative.current?.stop(); FirinNative.current = nil }
+        let orders = "neighborhood_orders", banners = "remove_banners"
+        let both = [orders, banners].sorted()
+        let bridge = start(1)
+        bridge.handle("products", [:])
+        let catalog = try await event("products")
+        let prices = try XCTUnwrap(catalog["prices"] as? [String: String])
+        XCTAssertEqual(prices.keys.sorted(), both)
+        XCTAssertTrue(prices.values.allSatisfy { !$0.isEmpty })
+        print("FirinStoreKit LOCAL two non-consumables with display prices")
+
+        for key in both {
+            bridge.handle("buy", ["product": key])
+            let purchase = try await event("purchase") { $0["product"] as? String == key }
+            _ = try await event("overlay") { $0["active"] as? Bool == false }
+            let token = try XCTUnwrap(purchase["token"] as? String)
+            let product = "com.firinsimulator.bakery." + key
+            guard case .verified(let transaction)? = await Transaction.latest(for: product),
+                  transaction.environment == .xcode, String(transaction.id) == token else {
+                XCTFail("Missing verified Xcode transaction")
+                return
+            }
+            bridge.handle("finish", ["token": token])
+            print("FirinStoreKit LOCAL verified purchase \(key)")
+        }
+        let restarted = start(2)
+        let connection = try await event("ready")
+        XCTAssertEqual(connection["environment"] as? String, "apple_sandbox")
+        let replay = try await event("rights")
+        XCTAssertEqual(replay["products"] as? [String], both)
+        print("FirinStoreKit LOCAL fresh bridge recovered both entitlements")
+
+        restarted.handle("restore", [:])
+        let result = try await event("status") { $0["action"] as? String == "restore" }
+        XCTAssertEqual(result["status"] as? String, "success")
+        let synced = try await event("rights")
+        XCTAssertEqual(synced["products"] as? [String], both)
+        print("FirinStoreKit LOCAL AppStore.sync recovered both entitlements")
+
+        let order = try XCTUnwrap(session.allTransactions().first {
+            $0.productIdentifier == "com.firinsimulator.bakery." + orders
+        })
+        try session.refundTransaction(identifier: order.identifier)
+        _ = try await event("rights") { $0["revoked"] as? String == orders }
+        _ = start(3)
+        let remaining = try await event("rights")
+        XCTAssertEqual(remaining["products"] as? [String], [banners])
+        print("FirinStoreKit LOCAL refund delivered, only banner removal remains after restart")
+    }
+}
