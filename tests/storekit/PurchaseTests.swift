@@ -69,6 +69,8 @@ final class PurchaseTests: XCTestCase {
         let orders = "neighborhood_orders", banners = "remove_banners"
         let both = [orders, banners].sorted()
         let bridge = start(1)
+        _ = try await event("ad_qa") { $0["key"] as? String == "rights" && $0["value"] as? String == "none" }
+        print("FirinStoreKit LOCAL clean device reports no observed banner entitlement")
         bridge.handle("products", [:])
         let catalog = try await event("products")
         let prices = try XCTUnwrap(catalog["prices"] as? [String: String])
@@ -95,6 +97,7 @@ final class PurchaseTests: XCTestCase {
         XCTAssertEqual(connection["environment"] as? String, "apple_sandbox")
         let replay = try await event("rights")
         XCTAssertEqual(replay["products"] as? [String], both)
+        _ = try await event("ad_qa") { $0["key"] as? String == "rights" && $0["value"] as? String == "owned" }
         print("FirinStoreKit LOCAL fresh bridge recovered both entitlements")
 
         restarted.handle("restore", [:])
@@ -113,5 +116,13 @@ final class PurchaseTests: XCTestCase {
         let remaining = try await event("rights")
         XCTAssertEqual(remaining["products"] as? [String], [banners])
         print("FirinStoreKit LOCAL refund delivered, only banner removal remains after restart")
+
+        let removal = try XCTUnwrap(session.allTransactions().first {
+            $0.productIdentifier == "com.firinsimulator.bakery." + banners
+        })
+        try session.refundTransaction(identifier: removal.identifier)
+        _ = try await event("rights") { $0["revoked"] as? String == banners }
+        _ = try await event("ad_qa") { $0["key"] as? String == "rights" && $0["value"] as? String == "revoked" }
+        print("FirinStoreKit LOCAL verified banner revocation and internal diagnostic")
     }
 }
