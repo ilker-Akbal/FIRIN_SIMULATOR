@@ -1,8 +1,44 @@
 # Günışığı Fırını · iOS 1.0.0
 
-## Build 3 sonrasındaki çalışma
+## RC5 · 1.0.0 (4)
 
-[Mağaza, reklamlar ve cihaz kabul listesi](monetization-4.md) yeni özellik dalını kapsar. Aşağıdaki TestFlight kayıtları önceki teslimlere aittir.
+27 Aralık 2026 · [İmzalı kaynak abb689a](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/abb689a4eccdff2d136d8087c311e77d62c72c5b) · [Arşiv, imza ve yükleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52012938361/attempts/2) · [Apple test bilgileri](https://appstoreconnect.apple.com/teams/3fdf1fac-2adf-4d3c-95a1-9ff86fb620f3/apps/6851883701/testflight/ios/5b789c72-3482-4f7d-bf7d-d1435c49caef)
+
+Apple yükleme satırında **Complete**, 1.0.0 (4) satırında **Internal · Testing** gösteriyor. Yalnız [Firin - Personal QA](https://appstoreconnect.apple.com/teams/3fdf1fac-2adf-4d3c-95a1-9ff86fb620f3/apps/6851883701/testflight/groups/6574b0a3-78cf-4d02-9f4e-f8df3c459323/builds) iç grubu seçildi. Grup bir testçi içeriyor. Önceki üç sürüm korundu. Xcode derlemeleri için dağıtım manuel. Yeniden açıldığında hem Türkçe hem İngilizce test notları kayıtlıydı. Teslim kontrolünde fiziksel kurulum görünmüyordu.
+
+GitHub ilk denemeyi 15 dakika içinde Mac atayamadığı için iptal etti. Hiçbir iş adımı çalışmadı. Aynı kaynağın ikinci denemesi ARM64 üzerinde Xcode 27.2 ve iOS 27.2 SDK ile tamamlandı. Minimum iOS 15.0. İmzalı IPA özeti SHA-256 `c1fc5dc9adf770d66aebe4988c4eac4f9c3774e7c01b65c5a6486bddeabf5481`. IPA herkese açık derleme çıktısı olarak paylaşılmadı. İç test tanısı açık.
+
+- [Reklamların, para paketlerinin ve cihaz denemesinin ayrıntıları](monetization-4.md) kayıt şeması 12 için geçerli. Güncelleme için uygulamayı silmeyin. Yeni kaydı Build 3 ile açmayın.
+- Ek geçiş kontrolü Godot 4.8 üzerinde, yalıtılmış test dizinlerinde yapıldı. Önceki kaynakla kaydedilen açık vardiya, kapanış ve yeni gün hazırlığı Build 4 koduyla okundu. Her kayıttaki 62 eski alan korundu. Bozuk ana kayıttan geri dönüş ile ikinci açılış dahil 205/205 kontrol geçti. Fiziksel cihazın verileri kullanılmadı.
+- AdMob’da iOS 1.0.0 test modu açık. App Store sürümü **Prepare for Submission** durumunda ve manuel yayın seçili. Apple uygulama için 142 bölgede **Available on App Release**, 33 bölgede **Not Available** gösterdi. Bu kontrol ürün satış onayı yerine geçmez. App Review veya dış test başlatılmadı.
+
+### Build 4 için kaydedilen test notları
+
+**Türkçe**
+
+Build 4 · Mağaza, ekip ve hız
+
+Uygulamayı silmeden güncelle. Günü, kasanı, ekipmanlarını ve satın aldığın paketleri kontrol et. Yeni kaydı Build 3 ile açma.
+
+- Mağaza → Para bölümünde üç fiyatı kontrol et. Test ortamında 150’lik paketi iki kez al. Satış veya harcama yokken kasaya toplam 300 para eklenmeli. Oyunu yeniden açıp satın alımları geri yüklediğinde kasaya tekrar para eklenmemeli.
+- Hazırlıkta Ekip ekranından işe aldığın kasiyer ve raf çırağı için birer reklam izle. İkisi de görevdeyse o gün maaş toplamı 42’den 0’a inmeli. Ertesi gün normal ücretlerine dönmeliler. Erken kapattığında ödül verilmemeli.
+- 2× hızı 10 gerçek dakika kullan. 1× ve duraklatmada kalan süre değişmemeli. Süre bitince bir reklamla 10 dakika daha al.
+- İkinci günden itibaren alt bannerı kontrol et. İki yeni gün tamamlayınca geçiş reklamı yalnız yeni güne geçerken çıkabilir. Reklamları kaldırma hakkın varsa sadece isteğe bağlı reklamlar kalmalı.
+
+Yalnız test reklamlarını kullan. Sorun olursa oyun gününü ve ekran görüntüsünü TestFlight geri bildirimine ekle.
+
+**English**
+
+Build 4 · Store, staff and speed
+
+Update without deleting the app. Check your day, cash, gear and purchases. Do not reopen an updated save in Build 3.
+
+- In Store → Coins, check all three prices. In the sandbox, buy the 150 pack twice. With no sales or spending your balance should rise by 300. Restart and restore purchases. No coins should be credited again.
+- During prep, open Staff and watch separate test ads for your hired cashier and shelf assistant. With both on duty today's wages should go from 42 to 0. Check the normal rates return tomorrow. Closing early should not grant a reward.
+- Use 2× for 10 real minutes. The allowance should stay unchanged at 1× or while paused. Once it runs out, watch an ad to get another 10 minutes.
+- From day two, check the banner below the game. After two newly completed days a transition ad may appear only when starting the next day. With ad removal, only optional rewarded ads should remain.
+
+Use test ads only. If something fails, include the day and a screenshot in your TestFlight feedback.
 
 ## RC4 · 1.0.0 (3)
 

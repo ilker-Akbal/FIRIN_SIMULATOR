@@ -1,10 +1,10 @@
 # Günışığı Fırını · Mağaza ve reklam güncellemesi
 
-[Build 3 sonrası değişiklikler, ürün kataloğu ve mobil kabul listesi](docs/monetization-4.md). Bu dal henüz TestFlight’a yüklenmedi. Aşağıdaki Build 3 bağlantısı önceki sürümü açar.
+**27 Aralık 2026 · [TestFlight 1.0.0 (4)](https://appstoreconnect.apple.com/teams/3fdf1fac-2adf-4d3c-95a1-9ff86fb620f3/apps/6851883701/testflight/ios/5b789c72-3482-4f7d-bf7d-d1435c49caef)** kişisel iç testte. [İmzalı kaynak abb689a](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/abb689a4eccdff2d136d8087c311e77d62c72c5b) · [iOS doğrulaması](docs/ios.md) · [Mağaza, reklamlar ve cihazda kontrol edilecekler](docs/monetization-4.md)
 
-**26 Aralık 2026 · [TestFlight 1.0.0 (3)](https://appstoreconnect.apple.com/apps/6851883701/testflight/ios)** yalnızca **Firin - Personal QA** iç test grubunda. Build 1 ve 2 korundu. [iOS sonuçları](docs/ios.md) · [Android doğrulaması](docs/android.md). App Review gönderimi veya herkese açık yayın yapılmadı.
+Uygulamayı silmeden güncelleyin. Build 4 şema 12 kullanır. Güncellenmiş kaydı Build 3 ile açmayın. Bu sürümde **Mağaza → Para**, ekibin günlük maaşı için isteğe bağlı reklamlar, 2× kullanım süresi, oyun içi banner ve iki tamamlanmış günde bir geçiş reklamı eklendi. Kişisel grupta tek testçi var. App Review başlatılmadı ve oyun yayımlanmadı.
 
-Build 3’te Mahalle Siparişleri listesi düğme üzerinden kaydırılabilir. Mağaza dört sekmeye ayrıldı. İki kalıcı ekipman oyun parasıyla alınır. Windows paketi `artifacts/builds/Firin-1.0.0-rc4.exe`, Android test paketi `artifacts/builds/Firin-1.0.0-rc4-debug.apk` (16). Yerel çalıştırma için Godot 4.7.2’de `project.godot` dosyasını açıp F5’e basın.
+Kaynak sürümü 1.0.0-rc5. Android için versionCode 17 ayrıldı. Önceki Windows ve Android RC4 paketleri bu güncellemeyi içermez. Yerel deneme için Godot 4.7.2’de `project.godot` dosyasını açıp F5’e basın.
 
 ## İlk günler
 
