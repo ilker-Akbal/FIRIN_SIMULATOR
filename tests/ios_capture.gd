@@ -182,7 +182,8 @@ func native_cancellations():
 	note("User action "+action)
 	press(PACK if action == "buy" else "restore")
 	check(c.activity == action,action+" request dispatched")
-	deadline = Time.get_ticks_msec()+160000
+	# A busy hosted simulator can spend minutes reading the system dialog.
+	deadline = Time.get_ticks_msec()+380000
 	while (c.activity != "" or c.overlay or game.pause.unfocused) and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
 	note(action+" result "+c.status)

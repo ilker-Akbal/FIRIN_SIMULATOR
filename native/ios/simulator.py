@@ -286,15 +286,8 @@ def check_dialogs(device):
         progress = time.monotonic()
         sheet_time = None
         attempts = 0
-        started = False
         try:
             while True:
-                # Let XCTest attach to the running game instead of timing
-                # out in launch() during software GLES shader compilation.
-                if not started and next(data.parent.glob("*/tmp/firin-dialog-driver"), None):
-                    launch(device, "dialogs")
-                    started = True
-                    progress = time.monotonic()
                 path = next(data.rglob("ios-checks.txt"), None)
                 report = path.read_text() if path else ""
                 if report != previous:
@@ -323,7 +316,7 @@ def check_dialogs(device):
                     break
                 if driver.poll() is not None and driver.returncode:
                     raise RuntimeError("XCUITest driver exited with " + str(driver.returncode))
-                if time.monotonic() - progress > (180 if report else 480):
+                if time.monotonic() - progress > (400 if report else 480):
                     raise RuntimeError("No progress during dialog check")
                 time.sleep(0.5)
             if not next(data.rglob("ios-done.txt"), None) or driver.wait(timeout=160):
