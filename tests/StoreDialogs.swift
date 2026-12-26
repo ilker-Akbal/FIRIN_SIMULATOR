@@ -49,12 +49,13 @@ final class StoreDialogs: XCTestCase {
         let tmp = FileManager.default.temporaryDirectory
         try Data().write(to: tmp.appendingPathComponent("firin-dialog-driver"))
         let game = XCUIApplication(bundleIdentifier: "com.firinsimulator.bakery")
-        game.launch()
+        // The simulator host launches the installed x86_64 game via
+        // simctl after seeing the marker. No XCTest launch timeout.
         // StoreKit may present its sheet in a separate system process.
         let hosts = ["com.apple.springboard", "com.apple.AuthKitUIService",
                      "com.apple.AppStoreUIService", "com.apple.StoreKitUIService"]
             .map { XCUIApplication(bundleIdentifier: $0) } + [game]
-        let deadline = Date(timeIntervalSinceNow: 490)
+        let deadline = Date(timeIntervalSinceNow: 620)
         let image = tmp.appendingPathComponent("sheet.png")
         while Date() < deadline {
             guard FileManager.default.fileExists(atPath: image.path) else {

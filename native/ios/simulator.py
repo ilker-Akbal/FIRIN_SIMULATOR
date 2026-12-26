@@ -19,9 +19,9 @@ BUNDLE = "com.firinsimulator.bakery"
 TRACE = OUT / f"{SIZE}-simulator.txt"
 MODELS = {"iphone": "iPhone 17 Pro Max", "ipad": "iPad Pro 13-inch (M5)", "probe": "iPhone 17 Pro Max"}
 diagnostics = ThreadPoolExecutor(max_workers=2)
-MODELS["cancel"] = MODELS["iphone"]
 MODELS["iphone12"] = "iPhone 12"
 MODELS["restore"] = "iPhone SE (3rd generation)"
+MODELS["cancel"] = MODELS["restore"]
 MODELS["reward"] = MODELS["restore"]
 
 
@@ -286,8 +286,15 @@ def check_dialogs(device):
         progress = time.monotonic()
         sheet_time = None
         attempts = 0
+        started = False
         try:
             while True:
+                # Let XCTest attach to the running game instead of timing
+                # out in launch() during software GLES shader compilation.
+                if not started and next(data.parent.glob("*/tmp/firin-dialog-driver"), None):
+                    launch(device, "dialogs")
+                    started = True
+                    progress = time.monotonic()
                 path = next(data.rglob("ios-checks.txt"), None)
                 report = path.read_text() if path else ""
                 if report != previous:
