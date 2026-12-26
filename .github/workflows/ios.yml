@@ -15,6 +15,10 @@ on:
         description: Prior unsigned run ID for a simulator harness change only
         type: string
         default: ""
+      intel_qa:
+        description: Run the x86_64 simulator directly on Intel if ARM simulator hosts are at capacity
+        type: boolean
+        default: false
       target:
         description: Simulator check to run
         type: choice
@@ -130,8 +134,8 @@ jobs:
       fail-fast: false
       matrix:
         device: ${{ fromJSON(inputs.target == 'all' && '["iphone","ipad","iphone12","cancel","restore","reward"]' || inputs.target == 'devices' && '["iphone","ipad","iphone12"]' || format('["{0}"]', inputs.target)) }}
-    # Isolate the system sign-in dialog from Intel host screenshot stalls.
-    runs-on: macos-15
+    # Only the unsigned simulator can use the alternate host.
+    runs-on: ${{ inputs.intel_qa && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 48
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
