@@ -18,7 +18,7 @@ BUNDLE = 'com.firinsimulator.bakery'
 ASC = 'https://api.appstoreconnect.apple.com'
 PRODUCTS = {'6852543062': 'coins_150', '6852543008': 'coins_500', '6852543069': 'coins_1200',
             '6851885257': 'remove_banners', '6851900716': 'neighborhood_orders'}
-SCREENS = ('bakery', 'menu', 'plan', 'school')
+SCREENS = ('bakery', 'menu', 'plan', 'order')
 DISPLAYS = {'iphone': 'APP_IPHONE_67', 'ipad': 'APP_IPAD_PRO_3GEN_129'}
 LANG = {'tr': 'tr','en-US': 'en'}
 EXCLUDED = set(("AUT BEL BGR HRV CYP CZE DNK EST FIN FRA DEU GRC HUN IRL ITA LVA LTU LUX "
@@ -157,20 +157,18 @@ def verify():
     if build['id']!='de0f586a-007f-4a6b-a2bc-b3b8f4798d82' or build['attributes']['version']!='5' or build['attributes']['processingState']!='VALID':
         raise RuntimeError('Expected the valid App Store build 5')
     print('Selected build 5 VALID',flush=True)
+    detail=api('/v1/appStoreVersions/'+versions[0]['id']+'/appStoreReviewDetail')['attributes']
+    # Never log private reviewer contact information, even on a missing field.
+    contact=all(detail.get(k) for k in ('contactFirstName','contactLastName','contactPhone','contactEmail'))
+    print('Review contact complete',contact,'sign in required',detail.get('demoAccountRequired'),
+          'notes present',bool(detail.get('notes')),'copyright present',bool(a.get('copyright')))
     locales = api('/v1/appStoreVersions/'+versions[0]['id']+'/appStoreVersionLocalizations')
     if {l['attributes']['locale'] for l in locales}!=set(LANG): raise RuntimeError('Verify localizations')
+    for loc in locales:
+        values=loc['attributes']
+        required=('description','supportUrl','keywords')
+        print('Listing',values['locale'],'missing',[key for key in required if not values.get(key)])
     return locales
-
-
-def rights():
-    path='/v1/apps/'+APP
-    key='contentRightsDeclaration'
-    value='USES_THIRD_PARTY_CONTENT'
-    if api(path)['attributes'].get(key) is None:
-        api(path,'PATCH',dict(type='apps',id=APP,attributes={key:value}))
-    if api(path)['attributes'].get(key)!=value:
-        raise RuntimeError('Check existing content rights declaration')
-    print('Content rights',value,flush=True)
 
 
 def products(root,write):
@@ -194,7 +192,7 @@ def storefront(root,locales,write):
             if not current and write:
                 current=reserve('appScreenshotSets',{'screenshotDisplayType':display},'appStoreVersionLocalization',loc)
             items=api('/v1/appScreenshotSets/'+current['id']+'/appScreenshots') if current else []
-            print(lang,device,len(items),'existing',flush=True)
+            print(lang,device,len(items),'existing',sum(state(item)=='COMPLETE' for item in items),'ready',flush=True)
             if not write: continue
             files=[root/f'{device}-ios-{lang}-{scene}.png' for scene in SCREENS]
             if {v['attributes']['fileName'] for v in items} - {f.name for f in files}:
@@ -228,13 +226,15 @@ if __name__=='__main__':
     root=Path('media')
     if mode=='prepare':
         prepare(Path('captures'),root)
-    elif mode in ('inspect','draft','upload'):
+    elif mode in ('inspect','upload'):
         try:
             locales=verify()
             markets()
-            if mode=='draft': rights()
             products(root, mode=='upload')
             storefront(root, locales, mode=='upload')
+            if mode=='upload':
+                products(root,False)
+                storefront(root,locales,False)
         except HTTPError as err:
             raise SystemExit('Upload status '+str(err.code)) from None
         except Exception as err:
