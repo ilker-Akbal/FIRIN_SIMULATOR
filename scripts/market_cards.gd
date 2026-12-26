@@ -41,6 +41,25 @@ static func service(h,parent,key: String,label: String,product := "",style := "s
 	btn.disabled = c.overlay or c.activity != "" or h.game.store.blocked
 	parent.add_child(btn)
 
+static func perk(h, parent, kind: String, label: String):
+	var c = h.game.commerce
+	var page: int = h.body.get_instance_id()
+	var day: int = h.sim.s.day
+	var request := func():
+		if is_instance_valid(h.body) and h.body.get_instance_id() == page and h.sim.s.day == day:
+			c.request("reward",kind)
+	var button = h.button(label,request,"soft","reward_"+kind)
+	button.disabled = c.overlay or not c.ads_allowed or c.activity != "" or h.game.store.blocked
+	parent.add_child(button)
+
+static func perk_status(h):
+	var c = h.game.commerce
+	if c.bridge == null: return
+	if c.status != "" and c.status != "success":
+		text(h,state(h.w,c.status),true,h.footer)
+	elif not c.ads_allowed and (h.modal=="speed" or h.buttons.has("reward_cashier") or h.buttons.has("reward_assistant")):
+		text(h,h.w.t("Reklam şu an hazır değil.","An ad isn't available right now."),false,h.footer)
+
 static func price(h, box, key: String):
 	var c = h.game.commerce
 	if c.owned(key):
@@ -70,7 +89,7 @@ static func tabs(h,header):
 	var offer: Dictionary = h.sim.s.reward_offer
 	if h.game.commerce.bridge != null and not offer.is_empty():
 		reward_title += " +%d" % offer.amount
-	var labels := {"packs":w.t("Paketler","Packs"), "gear":w.t("Ekipman","Gear"),
+	var labels := {"packs":w.t("Paketler","Packs"), "coins":w.t("Para","Coins"), "gear":w.t("Ekipman","Gear"),
 		"bonus":reward_title, "more":w.t("Diğer","More")}
 	for key in labels:
 		var selected: bool = key == h.market_tab
@@ -114,12 +133,36 @@ static func _packs(h):
 		pack.add_child(h.button(w.t("✓  Görevlere git","Owned  ·  View orders"),h.visit.bind("district","S"),"main","district"))
 	else:
 		price(h,pack,"neighborhood_orders")
-	var banner = _card(h,shelf,"remove_banners",Color("dbf0dd"),w.t("Bannerları Kaldır","Remove Banner Ads"),
-		w.t("Mağaza ve gün sonu bannerları kalıcı olarak kalkar. Ödüllü reklamlar isteğe bağlıdır.","Hide store and daily report banners permanently. Rewarded ads stay optional."))
+	var banner = _card(h,shelf,"remove_banners",Color("dbf0dd"),w.t("Reklamları Kaldır","Remove Ads"),
+		w.t("Bannerlar ve gün geçişi reklamları kalıcı olarak kalkar. Ödüllü reklamlar isteğe bağlıdır.","Remove banners and day transition ads permanently. Rewarded ads stay optional."))
 	price(h,banner,"remove_banners")
 	if c.bridge == null:
 		text(h,w.t("Bu cihazda gerçek parayla alışveriş yapılamıyor. Ekipmanları oyun parasıyla alabilirsin.","Real-money purchases are unavailable here. Use coins to buy gear."))
-	elif not c.querying and c.prices.size() < 2:
+	elif not c.querying and not c.prices.has_all(h.sim.STORE_PRODUCTS):
+		service(h,h.body,"products",w.t("Fiyatları yenile","Reload prices"))
+
+static func _coins(h):
+	var w = h.w
+	var c = h.game.commerce
+	if c.bridge == null:
+		text(h,w.t("Bu cihazda para satın alınamıyor.","Coin purchases are unavailable on this device."))
+		return
+	var shelf = _shelf(h)
+	var colors := [h.PALE,Color("dbf0dd"),Color("ffe1c7")]
+	for key in h.sim.COINS:
+		var box = h.panel(colors.pop_front(),24,12,12)
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		shelf.add_child(box)
+		var col = h.vbox(10)
+		box.add_child(col)
+		var row = h.hbox(10)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(Icon.new("coin",50))
+		row.add_child(h.txt(w.t("%d para","%d coins") % h.sim.COINS[key],26))
+		col.add_child(row)
+		price(h,col,key)
+	text(h,w.t("Para bu kaydın kasasına eklenir. Tekrar satın alabilirsin. Harcanan para geri yüklenmez.","Coins go into this save. You can buy each pack again. Spent coins cannot be restored."))
+	if not c.querying and not c.prices.has_all(h.sim.COINS.keys()):
 		service(h,h.body,"products",w.t("Fiyatları yenile","Reload prices"))
 
 static func _gear(h):
@@ -190,6 +233,7 @@ static func _more(h):
 
 static func market(h):
 	match h.market_tab:
+		"coins": _coins(h)
 		"gear": _gear(h)
 		"bonus": _bonus(h)
 		"more": _more(h)

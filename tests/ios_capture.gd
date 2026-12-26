@@ -282,6 +282,15 @@ func native_screens():
 		var scroll: ScrollContainer = h.body.get_parent()
 		scroll.scroll_vertical = maxi(0,ceili(products.get_rect().end.y-scroll.size.y))
 		await capture(lang+"-banners","market")
+		press("tab_coins")
+		if c.bridge != null:
+			for key in sim.COINS:
+				if c.prices.has(key):
+					check(h.buttons.has(key) and h.buttons[key].text.contains(c.prices[key]),lang+" coin displayPrice "+key)
+				else:
+					check(not h.buttons.has(key) and h.buttons.has("products"),lang+" no fake price for "+key)
+		await capture(lang+"-coins","market")
+		press("tab_packs")
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		if OS.has_feature("ios") and lang=="tr":
 			press("tab_more")

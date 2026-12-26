@@ -30,6 +30,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
 
     private func consent(_ action: String) async {
         defer { checkingConsent = false }
+        discardDayAd()
         consentChecked = false
         hideBanner()
         var issue = "consent"
@@ -188,8 +189,47 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         }
     }
 
-    private func loadReward(_ id: String) {
-        guard let unit = Bundle.main.object(forInfoDictionaryKey: "FirinRewardedUnit") as? String else {
+    private func discardDayAd() {
+        dayRequest = nil
+        dayAd = nil
+    }
+
+    private func preloadDayAd() {
+        guard canRequest, !noBanners, showingDayAd == nil, dayRequest == nil,
+              let unit = Bundle.main.object(forInfoDictionaryKey: "FirinInterstitialUnit") as? String else { return }
+        let requestID = UUID()
+        dayRequest = requestID
+        Task { [weak self] in
+            guard let self else { return }
+            let ad = try? await InterstitialAd.load(with: unit, request: request())
+            guard dayRequest == requestID, Self.current === self else { return }
+            dayRequest = nil
+            guard !noBanners, consentChecked, ConsentInformation.shared.canRequestAds else { return }
+            dayAd = ad
+            dayAdLoadedAt = ProcessInfo.processInfo.systemUptime
+        }
+    }
+
+    private func presentDayAd() {
+        // This transition consumes the opportunity, including a miss. A late load never presents.
+        let cached = dayAd
+        discardDayAd()
+        guard let ad = cached, !noBanners, canRequest, showingDayAd == nil,
+              ProcessInfo.processInfo.systemUptime - dayAdLoadedAt < 3300,
+              let root = presenter, begin("day_show") else { return }
+        showingDayAd = ad
+        ad.fullScreenContentDelegate = self
+        ad.present(from: root)
+    }
+
+    private func finishDayAd() {
+        showingDayAd?.fullScreenContentDelegate = nil
+        showingDayAd = nil
+        end("day_show")
+    }
+
+    private func loadReward(_ id: String, _ placementKey: String) {
+        guard let unit = Bundle.main.object(forInfoDictionaryKey: placementKey) as? String else {
             adCheck("reward", "failed")
             finishReward("unavailable")
             return
@@ -237,6 +277,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
     }
 
     func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
+        if showingDayAd === ad { finishDayAd(); return }
         if rewarded === ad {
             adCheck("reward", didEarn ? "closed" : "cancelled")
             finishReward(nil)
@@ -244,6 +285,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
     }
 
     func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
+        if showingDayAd === ad { finishDayAd(); return }
         if rewarded === ad {
             adCheck("reward", "failed \((error as NSError).code)")
             finishReward("error")

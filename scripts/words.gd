@@ -28,6 +28,7 @@ func name_of(key: String) -> String:
 		"pause": return t("Oyun duraklatıldı", "Paused")
 		"looks": return t("Dükkân görünümü", "Shop appearance")
 		"mastery": return t("Ustalık hedefi", "Mastery goal")
+		"speed": return t("2× hız","2× speed")
 		"market": return t("Mağaza","Store")
 		"ad_debug": return t("Reklam tanısı","Ad diagnostics")
 		"district": return t("Mahalle Siparişleri","Neighborhood Orders")

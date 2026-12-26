@@ -33,6 +33,11 @@ var in_slot := false
 var attempt := ""
 var offer_id := ""
 var earned := false
+var reward_kind := ""
+var reward_day := 0
+var preload_day := 0
+var ad_at_closing := false
+var last_consent_try := -60000
 var suspended := false
 
 func start(owner, provider = null):
@@ -44,6 +49,8 @@ func start(owner, provider = null):
 	if bridge != null:
 		bridge.connect("event",_receive,CONNECT_DEFERRED)
 		_send({"type":"start"})
+		enter(game.hud.modal)
+		_banner()
 
 func shutdown():
 	if bridge != null:
@@ -62,24 +69,52 @@ func owned(id: String) -> bool:
 func lifecycle(background: bool):
 	if suspended == background: return
 	suspended = background
-	if not background: _send({"type":"resume"})
+	if not background:
+		_send({"type":"resume"})
+		if not consent_started: enter(game.hud.modal)
 	_banner()
 
 func enter(card: String):
-	var active: bool = game.sim.s.day >= 2 and card in ["market","report"]
+	var active: bool = game.sim.s.day >= 2 and card in ["","market","report","team","speed"]
+	var visit: bool = game.hud.modal != card
+	if visit and card in ["team","speed"] and activity == "": status = ""
+	if visit and banner_state in ["size","failed"]:
+		banner_state = ""
 	if active != in_slot:
 		in_slot = active
 		_send({"type":"placement","active":active})
-	if game.sim.s.day >= 2 and card in ["market","report"] and bridge != null:
-		if not consent_started and not suspended and game.hud.modal != card:
+	if active and bridge != null and not suspended and not consent_started:
+		# Redraws must not loop on a denied request or network failure.
+		if (card == "market" and visit) or (Time.get_ticks_msec()-last_consent_try >= 60000 and (visit or last_consent_try < 0)):
 			consent_started = true
+			last_consent_try = Time.get_ticks_msec()
 			_send({"type":"consent"})
-	else:
-		_hide_banner()
+	if card not in ["","market","report"] or not active: _hide_banner()
 	if card == "market" and game.hud.modal != card and not querying:
 		load_prices()
 	if card == "market" and game.hud.modal != card and activity == "":
 		status = ""
+
+func _day_ad():
+	var s: Dictionary = game.sim.s
+	var due: bool = s.ad_days == (2 if s.phase == "report" else 1)
+	if not due or not ads_allowed or owned("remove_banners") or ad_at_closing:
+		if preload_day:
+			_send({"type":"day_discard"})
+			preload_day = 0
+	elif in_slot and not suspended and not overlay and activity == "" and preload_day != s.day:
+		preload_day = s.day
+		_send({"type":"day_preload"})
+
+# Only called on an explicit closing -> next day tap, after the new day is saved.
+func advanced_day():
+	if preload_day:
+		var show: bool = (preload_day+1 == game.sim.s.day and not ad_at_closing
+			and ads_allowed and not owned("remove_banners") and not game.save_error
+			and not overlay and activity == "" and not suspended)
+		_send({"type":"day_show" if show else "day_discard"})
+	preload_day = 0
+	ad_at_closing = false
 
 func load_prices():
 	if querying or bridge == null: return
@@ -91,8 +126,13 @@ func reserve() -> float:
 	# Keep the slot stable while an eligible native request is loading.
 	# No invisible ad strip below a disabled or failed placement.
 	if not ads_allowed or banner_state in ["failed","size"]: return 0
-	if bridge == null or game.sim.s.day < 2 or owned("remove_banners") or game.hud.modal not in ["market","report"]:
+	if bridge == null or game.sim.s.day < 2 or owned("remove_banners") or game.hud.modal not in ["","market","report"]:
 		return 0
+	if game.hud.modal == "":
+		# During play reserve just one 50-point / 50-dp banner plus a dead strip.
+		var scale: float = DisplayServer.screen_get_scale() if OS.has_feature("ios") else DisplayServer.screen_get_dpi()/160.0
+		var logical: float = scale / game.get_viewport().get_screen_transform().get_scale().y
+		return ceilf(50.0 * logical) + 32
 	if OS.has_feature("ios"):
 		# Adaptive height is based on the full screen, not the shorter
 		# safe area. Round up when mapping UIKit points back to Godot units.
@@ -109,6 +149,7 @@ func _hide_banner():
 	_send({"type":"banner","show":false})
 
 func _banner():
+	_day_ad()
 	if banner_state in ["failed","size"] and in_slot and not owned("remove_banners"):
 		return # Retry only on a new visit, or via an explicit internal QA retry.
 	var slot := reserve()
@@ -128,7 +169,12 @@ func _banner():
 		_send(next)
 
 func request(action: String, product := ""):
-	if bridge == null or game.hud.modal != "market" or activity != "" or overlay: return
+	if bridge == null or activity != "" or overlay or suspended: return
+	var page := "market"
+	if action == "reward":
+		if product in ["cashier","assistant"]: page = "team"
+		elif product == "speed": page = "speed"
+	if game.hud.modal != page: return
 	var msg := {"type":action}
 	match action:
 		"retry_ads":
@@ -146,11 +192,18 @@ func request(action: String, product := ""):
 			return
 		"buy":
 			if not prices.has(product) or owned(product) or game.store.blocked: return
+			if (product in game.sim.COINS) != (game.hud.market_tab == "coins"): return
 			msg.product = product
 		"reward":
+			if not ads_allowed or game.store.blocked or not in_slot: return
 			var offer: Dictionary = game.sim.s.reward_offer
-			if not ads_allowed or offer.is_empty() or game.store.blocked: return
-			offer_id = offer.id
+			if product == "":
+				if offer.is_empty(): return
+				offer_id = offer.id
+			elif not game.sim.reward_available(product): return
+			reward_kind = "daily" if product == "" else product
+			reward_day = game.sim.s.day
+			msg.kind = reward_kind
 			attempt = Crypto.new().generate_random_bytes(16).hex_encode()
 			earned = false
 			msg.attempt = attempt
@@ -167,7 +220,9 @@ func _refresh():
 	_banner()
 	if was_native and not game.pause.native: game.skip_step = true
 	var hud = game.hud
-	if hud.modal in ["market","report","task","district","ad_debug"]:
+	if hud.modal == "speed" and game.sim.s.speed_left > 0 and not game.pause.native:
+		hud.hide_card()
+	elif hud.modal in ["market","report","task","district","ad_debug","team","speed"]:
 		hud.redraw_card()
 
 func _persist() -> bool:
@@ -192,7 +247,50 @@ func _rights(list: Array, complete: bool, revoked := "") -> bool:
 	game.sim.neighborhood_owned = owned("neighborhood_orders")
 	return true
 
+# A transaction may arrive first from purchase(), updates or unfinished purchases.
+# Keep only an environment-scoped fingerprint. Acknowledgement/consumption is
+# allowed once the credited balance and receipt have reached both save generations.
+func _credit(product: String, token: String, quantity: Variant) -> bool:
+	if typeof(quantity) not in [TYPE_INT,TYPE_FLOAT] or quantity < 1 or quantity > 999 or quantity != int(quantity): return false
+	var fingerprint := (environment + ":" + token).sha256_text()
+	var s: Dictionary = game.sim.s
+	if s.coin_receipts.has(fingerprint):
+		return s.coin_receipts[fingerprint] == product and _persist()
+	var amount: int = game.sim.COINS[product] * int(quantity)
+	s.coin_receipts[fingerprint] = product
+	s.cash += amount
+	if not _persist():
+		s.coin_receipts.erase(fingerprint)
+		s.cash -= amount
+		return false
+	return _persist()
+
+func _perk():
+	var sim = game.sim
+	var s: Dictionary = sim.s
+	if earned or reward_day != s.day or not sim.reward_available(reward_kind): return
+	earned = true
+	if reward_kind == "speed":
+		s.speed_left = sim.SPEED_SECONDS
+		if not _persist():
+			s.speed_left = 0.0
+			return
+		sim.speed = 2
+	else:
+		var was_on: bool = s[reward_kind]
+		s[reward_kind] = true
+		s.free_shift[reward_kind] = true
+		if not _persist():
+			s[reward_kind] = was_on
+			s.free_shift.erase(reward_kind)
+			return
+	status = "success"
+	game.sounds.play("ok")
+
 func _pay():
+	if reward_kind != "daily":
+		_perk()
+		return
 	var s: Dictionary = game.sim.s
 	var offer: Dictionary = s.reward_offer
 	if earned or offer.get("id") != offer_id or s.reward_paid_day >= offer.day: return
@@ -245,7 +343,7 @@ func _receive(raw: String):
 		"products":
 			querying = false
 			prices.clear()
-			for key in game.sim.STORE_PRODUCTS:
+			for key in game.sim.STORE_PRODUCTS + game.sim.COINS.keys():
 				var price = event.get("prices",{}).get(key,"")
 				if price is String and price.strip_edges() != "": prices[key] = price
 			product_status = "" if not prices.is_empty() else "unavailable"
@@ -254,8 +352,15 @@ func _receive(raw: String):
 			_rights(event.products,event.get("complete",false) == true,event.get("revoked",""))
 		"purchase":
 			var token = event.get("token","")
-			if environment == "" or event.get("product") not in game.sim.STORE_PRODUCTS or not token is String or token.is_empty(): return
-			if _rights([event.product],false):
+			if environment == "" or not token is String or token.is_empty(): return
+			var product = event.get("product")
+			var granted: bool
+			if product in game.sim.COINS:
+				granted = _credit(product,token,event.get("quantity",1))
+			elif product in game.sim.STORE_PRODUCTS:
+				granted = _rights([product],false)
+			else: return
+			if granted:
 				_send({"type":"finish","token":token})
 				status = "success"
 			if activity == "buy": activity = ""
@@ -275,6 +380,7 @@ func _receive(raw: String):
 			overlay = event.get("active",false)
 		"earned","closed":
 			if activity != "reward" or attempt.is_empty() or event.get("attempt") != attempt: return
+			if game.sim.s.phase == "report": ad_at_closing = true
 			if event.type == "earned":
 				_pay()
 			else:

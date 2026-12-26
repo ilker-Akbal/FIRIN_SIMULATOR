@@ -5,6 +5,39 @@
     {
       "displayPrice": "0.99",
       "familyShareable": false,
+      "internalID": "10003",
+      "localizations": [
+        {"description": "Local test only", "displayName": "150 Bakery Coins", "locale": "en_US"}
+      ],
+      "productID": "com.firinsimulator.bakery.coins_150",
+      "referenceName": "Local 150",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "2.99",
+      "familyShareable": false,
+      "internalID": "10004",
+      "localizations": [
+        {"description": "Local test only", "displayName": "500 Bakery Coins", "locale": "en_US"}
+      ],
+      "productID": "com.firinsimulator.bakery.coins_500",
+      "referenceName": "Local 500",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "5.99",
+      "familyShareable": false,
+      "internalID": "10005",
+      "localizations": [
+        {"description": "Local test only", "displayName": "1200 Bakery Coins", "locale": "en_US"}
+      ],
+      "productID": "com.firinsimulator.bakery.coins_1200",
+      "referenceName": "Local 1200",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
       "internalID": "10001",
       "localizations": [
         {"description": "Local test only", "displayName": "Remove banner ads", "locale": "en_US"}
@@ -14,7 +47,7 @@
       "type": "NonConsumable"
     },
     {
-      "displayPrice": "1.99",
+      "displayPrice": "3.99",
       "familyShareable": false,
       "internalID": "10002",
       "localizations": [

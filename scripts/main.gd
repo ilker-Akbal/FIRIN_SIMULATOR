@@ -98,7 +98,16 @@ func _scene():
 	add_child(bakery)
 	add_child(people)
 
+var floor_slot := 0.0
+var last_tick := 0
+
 func _resize():
+	fit_floor(floor_slot)
+	hud.layout()
+	if loaded: commerce._banner()
+
+func fit_floor(slot: float):
+	floor_slot = slot
 	var vs := get_viewport().get_visible_rect().size
 	var target := Vector3(0,1.46,0.9)
 	# Reduce empty corners on wide phones without cropping workstations on tablets.
@@ -106,17 +115,28 @@ func _resize():
 	target.y += 0.19 * wide
 	camera.look_at_from_position(target + Vector3(6.5 - 2.5 * wide,13.0 - 2.2 * wide,19.5),target,Vector3.UP)
 	camera.size = maxf(11.5 - 1.55 * wide, 16.2*vs.y/vs.x)
-	hud.layout()
+	var available := maxf(vs.y*0.6,vs.y-slot)
+	camera.size *= vs.y / available
+	camera.v_offset = -slot * camera.size / (2.0 * vs.y)
 
 func _process(delta: float):
-	var real_dt := 0.0 if pause.active() or skip_step or (testing and not realtime_test) else minf(delta,0.25)
+	var now := Time.get_ticks_usec()
+	var elapsed := delta if testing or not last_tick else (now-last_tick)/1000000.0
+	last_tick = now
+	if pause.active() or skip_step or (testing and not realtime_test): elapsed = 0.0
+	var real_dt := minf(elapsed,0.25)
 	skip_step = false
-	# Only the simulation and its character motion use scaled time.
-	var dt: float = real_dt * sim.speed
+	# Frame stalls cannot extend a paid boost. Keep the simulation's catch-up cap.
+	var metered: bool = commerce.bridge != null
+	var boosted: bool = sim.speed == 2 and metered
+	var dt: float = minf(sim.scaled_time(elapsed,metered)-elapsed,real_dt) + real_dt
+	if boosted and sim.speed == 1:
+		save_game()
+		hud.show_message(w.t("2× süren bitti. Hız 1× oldu.","2× time ran out. Back to 1×."))
 	if dt > 0:
 		if testing: active_seconds += dt
 		sim.step(dt)
-		if sim.s.phase == "open" or not sim.s.job.is_empty() or not sim.s.oven.is_empty():
+		if boosted or sim.s.phase == "open" or not sim.s.job.is_empty() or not sim.s.oven.is_empty():
 			autosave += real_dt
 			if autosave > 5.0:
 				save_game()

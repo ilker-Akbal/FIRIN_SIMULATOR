@@ -35,6 +35,9 @@ final class FirinNative: NSObject {
     let generation: UInt64
     private let bundleID = "com.firinsimulator.bakery"
     private let products = [
+        "coins_150": "com.firinsimulator.bakery.coins_150",
+        "coins_500": "com.firinsimulator.bakery.coins_500",
+        "coins_1200": "com.firinsimulator.bakery.coins_1200",
         "remove_banners": "com.firinsimulator.bakery.remove_banners",
         "neighborhood_orders": "com.firinsimulator.bakery.neighborhood_orders"
     ]
@@ -53,6 +56,10 @@ final class FirinNative: NSObject {
     private var slot: CGRect?
     private var banner: BannerView?
     private var rewarded: RewardedAd?
+    private var dayAd: InterstitialAd?
+    private var showingDayAd: InterstitialAd?
+    private var dayAdLoadedAt: TimeInterval = 0
+    private var dayRequest: UUID?
     private var attempt: String?
     private var didEarn = false
     private var observedBannerRight = "checking"
@@ -80,6 +87,9 @@ final class FirinNative: NSObject {
         updates?.cancel()
         NotificationCenter.default.removeObserver(self)
         placement = false
+        discardDayAd()
+        showingDayAd?.fullScreenContentDelegate = nil
+        showingDayAd = nil
         hideBanner()
         rewarded?.fullScreenContentDelegate = nil
         rewarded = nil
@@ -143,7 +153,7 @@ final class FirinNative: NSObject {
             Task { await prices() }
         case "buy":
             guard let key = data["product"] as? String, let product = storeProducts[key],
-                  product.id == products[key], product.type == .nonConsumable,
+                  product.id == products[key], product.type == expectedType(key),
                   AppStore.canMakePayments, begin(action) else {
                 status(action, "unavailable")
                 return
@@ -173,6 +183,9 @@ final class FirinNative: NSObject {
                 slot = CGRect(x: x, y: y, width: width, height: height)
             }
             layoutBanner()
+        case "day_preload": preloadDayAd()
+        case "day_discard": discardDayAd()
+        case "day_show": presentDayAd()
         case "reward":
             guard let id = data["attempt"] as? String, !id.isEmpty, id != attempt else { return }
             guard placement, canRequest, attempt == nil, begin(action) else {
@@ -181,7 +194,12 @@ final class FirinNative: NSObject {
             }
             attempt = id
             didEarn = false
-            loadReward(id)
+            switch data["kind"] as? String {
+            case "cashier", "assistant": loadReward(id, "FirinShiftUnit")
+            case "speed": loadReward(id, "FirinSpeedUnit")
+            case "daily": loadReward(id, "FirinRewardedUnit")
+            default: finishReward("unavailable")
+            }
         default: break
         }
     }
@@ -236,9 +254,14 @@ extension FirinNative {
         return nil
     }
 
+    private func expectedType(_ key: String) -> Product.ProductType {
+        key.hasPrefix("coins_") ? .consumable : .nonConsumable
+    }
+
     private func key(_ transaction: Transaction) -> String? {
-        guard transaction.appBundleID == bundleID, transaction.productType == .nonConsumable,
-              let key = products.first(where: { $0.value == transaction.productID })?.key else { return nil }
+        guard transaction.appBundleID == bundleID,
+              let key = products.first(where: { $0.value == transaction.productID })?.key,
+              transaction.productType == expectedType(key) else { return nil }
         if #available(iOS 16.0, *) {
             guard let value = domain(transaction.environment), bind(value) else { return nil }
         } else if let json = try? JSONSerialization.jsonObject(with: transaction.jsonRepresentation) as? [String: Any],
@@ -261,7 +284,7 @@ extension FirinNative {
             adCheck("rights", observedBannerRight)
         }
         unfinished[token] = transaction
-        send("purchase", ["product": key, "token": token])
+        send("purchase", ["product": key, "token": token, "quantity": transaction.purchasedQuantity])
     }
 
     @discardableResult
@@ -302,7 +325,7 @@ extension FirinNative {
                 verified = false
                 continue
             }
-            if transaction.revocationDate == nil { grants.insert(product) }
+            if transaction.productType == .nonConsumable, transaction.revocationDate == nil { grants.insert(product) }
         }
         guard currentRevision == revision, Self.current === self else { return false }
         trace("currentEntitlements end, unfinished begin")
@@ -335,7 +358,7 @@ extension FirinNative {
             var prices = [String: String]()
             storeProducts.removeAll()
             for (key, id) in products {
-                if let product = result.first(where: { $0.id == id && $0.type == .nonConsumable }) {
+                if let product = result.first(where: { $0.id == id && $0.type == expectedType(key) }) {
                     storeProducts[key] = product
                     prices[key] = product.displayPrice
                 }

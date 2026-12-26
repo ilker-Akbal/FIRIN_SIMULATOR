@@ -11,6 +11,11 @@ static func build(h):
 		"welcome": _welcome(h)
 		"business","team": _business(h)
 		"market": Market.market(h)
+		"speed":
+			_text(h,h.w.t("2× süren bitti. Bir reklamı tamamla, 10 dakika daha 2× hız kullan. Sadece 2× açıkken süre azalır.","Your 2× time ran out. Finish an ad for 10 more minutes at 2×. Only time spent at 2× counts."))
+			Market.perk(h,h.body,"speed",h.w.t("Reklam izle  ·  +10 dk","Watch ad  ·  +10 min"))
+			h.body.add_child(h.button(h.w.t("1× ile devam et","Continue at 1×"),h.back,"soft","continue_1x"))
+			Market.perk_status(h)
 		"district": Market.district(h)
 		"task","withdraw": Market.task(h)
 		"notebook": Market.notebook(h)
@@ -475,7 +480,15 @@ static func _business(h):
 		b.size_flags_horizontal = Control.SIZE_SHRINK_END
 		b.disabled = why != ""
 		row.add_child(b)
+		if staff and s[key] and h.game.commerce.bridge != null:
+			var role: String = key.trim_prefix("hire_")
+			if s.free_shift.has(role):
+				col.add_child(h.txt(w.t("Bugün maaş yok ✓","Wage covered today ✓"),19,h.TEAL,true))
+			elif s.phase == "prep" and s.day >= 2:
+				var wage: int = h.sim.wage(s,role)
+				Market.perk(h,h.body,role,w.t("Reklam izle  ·  %s bugün ücretsiz çalışsın (%d)","Watch ad  ·  %s works free today (%d)") % [names[key],wage])
 	if staff:
+		Market.perk_status(h)
 		_line(h,w.t("Vardiya maaşları","Shift payroll"),h.sim.payroll(s),true)
 		_text(h,w.t("Hazırlıkta duruma dokunarak vardiyayı değiştir. Çırak için önce kasiyeri işe al.","Tap duty status during prep to change shifts. Hire a cashier before your assistant."),h.SOFT,19)
 	else:
@@ -514,8 +527,8 @@ static func _day_choice(h,parent):
 	var profit: int = h.sim.estimated_profit()
 	_line(h,w.t("Hepsi satılırsa kâr","Profit if all sell"),profit,profit>=0,lines)
 	var costs: String = w.t("İşletme %d","Daily expense %d") % B.EXPENSE
-	if s.cashier: costs += w.t(" · Kasiyer %d"," · Cashier %d") % B.WAGE
-	if s.assistant: costs += w.t(" · Çırak %d"," · Assistant %d") % B.ASSISTANT_WAGE
+	if s.cashier: costs += w.t(" · Kasiyer %d"," · Cashier %d") % h.sim.wage(s,"cashier")
+	if s.assistant: costs += w.t(" · Çırak %d"," · Assistant %d") % h.sim.wage(s,"assistant")
 	if s.busy_day: costs += w.t(" · Tanıtım %d"," · Promotion %d") % B.PROMOTION
 	lines.add_child(h.txt(costs,18,h.SOFT,true,false))
 	lines.add_child(h.txt(w.t("Dış işler hariç.","Excludes outside jobs."),18,h.SOFT,true,false))

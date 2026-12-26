@@ -10,6 +10,7 @@ import XCTest
 // The host has no ad SDK or Godot runtime. StoreKit itself is Apple's
 // framework, including verification and transaction update delivery.
 final class BannerView {}
+final class InterstitialAd { var fullScreenContentDelegate: AnyObject? }
 final class RewardedAd { var fullScreenContentDelegate: AnyObject? }
 
 extension FirinNative {
@@ -18,7 +19,11 @@ extension FirinNative {
     @objc func hideBanner() {}
     @objc func layoutBanner() {}
     func consent(_ action: String) async { XCTFail("Unexpected consent request") }
-    func loadReward(_ id: String) { XCTFail("Unexpected ad request") }
+    func discardDayAd() {}
+    func preloadDayAd() { XCTFail("Unexpected interstitial preload") }
+    func presentDayAd() { XCTFail("Unexpected interstitial") }
+    func finishReward(_ failure: String?) { XCTFail("Unexpected ad result") }
+    func loadReward(_ id: String, _ unit: String) { XCTFail("Unexpected ad request") }
 }
 
 private typealias Event = [String: Any]
@@ -99,22 +104,36 @@ final class PurchaseTests: XCTestCase {
         bridge.handle("products", [:])
         let catalog = try await event("products")
         let prices = try XCTUnwrap(catalog["prices"] as? [String: String])
-        XCTAssertEqual(prices.keys.sorted(), both)
+        let packs = ["coins_150", "coins_500", "coins_1200"]
+        XCTAssertEqual(prices.keys.sorted(), (both + packs).sorted())
         XCTAssertTrue(prices.values.allSatisfy { !$0.isEmpty })
-        print("FirinStoreKit LOCAL two non-consumables with display prices")
+        print("FirinStoreKit LOCAL two permanent and three consumable prices")
 
-        for key in both {
+        var tokens = Set<String>()
+        for key in both + packs + ["coins_150"] {
             bridge.handle("buy", ["product": key])
             let purchase = try await event("purchase") { $0["product"] as? String == key }
             _ = try await event("overlay") { $0["active"] as? Bool == false }
             let token = try XCTUnwrap(purchase["token"] as? String)
+            XCTAssertTrue(tokens.insert(token).inserted)
+            XCTAssertEqual(purchase["quantity"] as? Int, 1)
             let product = "com.firinsimulator.bakery." + key
             guard case .verified(let transaction)? = await Transaction.latest(for: product),
                   transaction.environment == .xcode, String(transaction.id) == token else {
                 XCTFail("Missing verified Xcode transaction")
                 return
             }
+            XCTAssertEqual(transaction.productType, packs.contains(key) ? .consumable : .nonConsumable)
             bridge.handle("finish", ["token": token])
+            // Await finish before checking out a second copy of a consumable.
+            for _ in 0..<40 {
+                var pending = false
+                for await update in Transaction.unfinished {
+                    if case .verified(let item) = update, item.id == transaction.id { pending = true }
+                }
+                if !pending { break }
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
             print("FirinStoreKit LOCAL verified purchase \(key)")
         }
         let restarted = start(2)

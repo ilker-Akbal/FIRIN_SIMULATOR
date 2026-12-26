@@ -8,7 +8,9 @@ const Looks := preload("res://scripts/looks.gd")
 const Production := preload("res://scripts/production.gd")
 const Customers := preload("res://scripts/customers.gd")
 const N := preload("res://scripts/neighborhood.gd")
-const VERSION := 11
+const VERSION := 12
+const COINS := {"coins_150":150, "coins_500":500, "coins_1200":1200}
+const SPEED_SECONDS := 600.0
 const NEW_COSTS := {"waste": 0, "waste_cost": 0, "rebates": 0}
 const STORE_ENVIRONMENTS := ["play_test", "play", "apple_sandbox", "apple", "mock"]
 const STORE_PRODUCTS := ["remove_banners", "neighborhood_orders"]
@@ -44,6 +46,7 @@ var s := {
 	"bulk": {}, "bulk_seen": false,
 	"order": {}, "stamps": [], "memories": [], "memory": "",
 	"book": "", "book_stamps": [], "book_profiles": [], "restocked": false,
+	"speed_left": SPEED_SECONDS, "ad_days": 0, "free_shift": {}, "coin_receipts": {},
 	"store_rights": {}, "reward_offer": {}, "reward_paid_day": 0, "closing_cash": 0,
 	"bench": {}, "oven": {}, "player": "center", "job": {},
 	"queue": [], "arrived": 0, "arrival": 0.0, "daily": LEDGER.duplicate()
@@ -61,7 +64,7 @@ func can_change_speed() -> bool:
 
 
 func toggle_speed() -> void:
-	if can_change_speed():
+	if can_change_speed() and (speed == 2 or s.speed_left > 0):
 		speed = 2 if speed == 1 else 1
 
 
@@ -86,8 +89,31 @@ func profit() -> int:
 		- s.daily.waste_cost - s.daily.expenses - s.daily.wages - s.daily.promotion)
 
 
+static func wage(d: Dictionary, role: String) -> int:
+	if d.free_shift.has(role): return 0
+	return B.WAGE if role == "cashier" else B.ASSISTANT_WAGE
+
+
 static func payroll(d: Dictionary) -> int:
-	return (B.WAGE if d.cashier else 0) + (B.ASSISTANT_WAGE if d.assistant else 0)
+	return (wage(d,"cashier") if d.cashier else 0) + (wage(d,"assistant") if d.assistant else 0)
+
+
+func reward_available(kind: String) -> bool:
+	if kind == "speed": return can_change_speed() and s.speed_left == 0
+	return kind in ["cashier","assistant"] and s.phase == "prep" and s["hire_"+kind] and not s.free_shift.has(kind)
+
+
+# Budget is measured in real, foreground seconds. A frame crossing the
+# boundary contains a boosted fraction and a remaining fraction at 1x.
+func scaled_time(seconds: float, metered: bool) -> float:
+	if speed != 2 or not can_change_speed(): return seconds
+	if not metered: return seconds * 2.0
+	var boosted := minf(seconds,s.speed_left)
+	s.speed_left -= boosted
+	if s.speed_left <= 0.000001:
+		s.speed_left = 0.0
+		speed = 1
+	return seconds + boosted
 
 
 static func _daily_assortment(d: Dictionary) -> void:
@@ -378,7 +404,7 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 			return "not_prep"
 		if not s.hire_cashier:
 			return "need_cashier"
-		return "wages" if action == "cashier" and s.cash < B.WAGE else ""
+		return "wages" if action == "cashier" and s.cash < wage(s,"cashier") else ""
 	if action in ["buy", "wholesale", "prepare", "toggle"] and recipe == "simit" and not s.unlocked:
 		return "locked"
 	if action == "open" and s.phase == "prep" and s.menu.pogaca and bulk_pending():
@@ -502,6 +528,8 @@ func act(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -
 			speed = 1
 			mastery_just_earned = false
 			s.day += 1
+			s.free_shift.clear()
+			if s.ad_days >= 2: s.ad_days = 0
 			s.phase = "prep"
 			s.left = B.SHIFT
 			s.daily = LEDGER.duplicate()
@@ -726,6 +754,7 @@ func _close() -> void:
 	s.daily.waived = maxi(0, B.EXPENSE - s.cash)
 	s.cash = maxi(0, s.cash - B.EXPENSE)
 	s.closing_cash = s.cash
+	s.ad_days = mini(2,s.ad_days+1)
 	if s.day >= 2 and daily_sales() > 0 and s.reward_offer.is_empty() and s.reward_paid_day < s.day:
 		s.reward_offer = {"day":s.day, "amount":mini(24, daily_sales()),
 			"id":"%d-%s" % [s.day, Crypto.new().generate_random_bytes(16).hex_encode()]}
@@ -861,6 +890,8 @@ func restore(data: Variant, version := VERSION) -> bool:
 	if not data is Dictionary or version < 1 or version > VERSION:
 		return false
 	var copy: Dictionary = data.duplicate(true)
+	if version < 12:
+		copy.merge({"speed_left":SPEED_SECONDS, "free_shift":{}, "ad_days":0, "coin_receipts":{}}, true)
 	if version < 9:
 		# Keep the actual cafe record as today's external-work gate. Never
 		# reconstruct an ad offer or notebook progress from a historical day.
@@ -1024,6 +1055,13 @@ func _valid_store(d: Dictionary) -> bool:
 func _valid(d: Dictionary, legacy: bool) -> bool:
 	if not d.has_all(s.keys()) or not _counts(d, ["cash", "day", "arrived", "tutorial", "mastery_day"]):
 		return false
+	if not _timer(d,"speed_left") or d.speed_left > SPEED_SECONDS: return false
+	if not _counts(d,["ad_days"]) or d.ad_days > (2 if d.phase == "report" else 1): return false
+	if not d.free_shift is Dictionary or not d.coin_receipts is Dictionary: return false
+	for role in d.free_shift:
+		if role not in ["cashier","assistant"] or d.free_shift[role] != true or d.get("hire_"+role) != true: return false
+	for receipt in d.coin_receipts:
+		if not receipt is String or receipt.length()!=64 or not receipt.is_valid_hex_number(false) or d.coin_receipts[receipt] not in COINS: return false
 	if not _counts(d, ["reward_paid_day", "closing_cash"]) or not d.book is String or not d.memory is String:
 		return false
 	for key in ["unlocked", "upgraded", "rescue", "skipped", "cashier", "cashier_seen",

@@ -171,7 +171,8 @@ with zipfile.ZipFile(sys.argv[2]) as ipa:
         raise SystemExit("Unexpected internal diagnostics flag")
     print("Verified IPA version", info["CFBundleShortVersionString"], "build", info["CFBundleVersion"],
           "internal diagnostics", bool(info.get("FirinInternalQA")))
-    if (info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"]) != ids(True):
+    if (info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"],
+        info["FirinInterstitialUnit"], info["FirinShiftUnit"], info["FirinSpeedUnit"]) != ids(True):
         raise SystemExit("Unexpected IPA ad units")
     if any(p.lower().endswith((".p12", ".p8", ".pem", ".key", ".bak", "bakery.json", "qa.pck"))
            for p in ipa.namelist()) or b"ios_capture" in ipa.read(app + "Firin.pck"):

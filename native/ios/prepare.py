@@ -26,15 +26,18 @@ uw77j35x4d v4nxqhlyqp v72qych5uu v9wttpbfk9 vutu7akeur wg4vff78zm wzmmz9fp6w y5g
 def ids(signed):
     if signed:
         return ("ca-app-pub-6107626869594815~9084780266", "ca-app-pub-6107626869594815/3783663769",
-                "ca-app-pub-6107626869594815/1129580260")
+                "ca-app-pub-6107626869594815/1129580260", "ca-app-pub-6107626869594815/8826432411",
+                "ca-app-pub-6107626869594815/1550577623", "ca-app-pub-6107626869594815/1989561322")
     return ("ca-app-pub-3940256099942544~1458002511", "ca-app-pub-3940256099942544/2435281174",
-            "ca-app-pub-3940256099942544/1712485313")
+            "ca-app-pub-3940256099942544/1712485313", "ca-app-pub-3940256099942544/4411468910",
+            "ca-app-pub-3940256099942544/1712485313", "ca-app-pub-3940256099942544/1712485313")
 
 
 def configure_plist(root, signed, diagnostics=False):
     path = root / "Firin" / "Firin-Info.plist"
     info = plistlib.loads(path.read_bytes())
-    info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"] = ids(signed)
+    (info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"],
+     info["FirinInterstitialUnit"], info["FirinShiftUnit"], info["FirinSpeedUnit"]) = ids(signed)
     info["GADDelayAppMeasurementInit"] = True
     info.pop("FirinInternalQA", None)
     if diagnostics:

@@ -333,6 +333,9 @@ func layout():
 
 func _position():
 	if not ready_ui: return
+	var slot: float = game.commerce.reserve() if modal == "" and game.loaded else 0.0
+	if slot != game.floor_slot: game.fit_floor(slot)
+	var bottom := area.end.y - slot
 	var margin := Vector2(22,18)
 	day_chip.position = area.position + margin
 	day_chip.reset_size()
@@ -355,9 +358,9 @@ func _position():
 		else:
 			item.position = Vector2(area.end.x-margin.x-item.size.x,pause_btn.position.y+hit+10+(0 if id=="team" else item.size.y+10))
 	goal.reset_size()
-	goal.position = Vector2(area.position.x+22,area.end.y-goal.size.y-19)
+	goal.position = Vector2(area.position.x+22,bottom-goal.size.y-19)
 	message.reset_size()
-	message.position = Vector2(area.end.x-message.size.x-22,area.end.y-message.size.y-24)
+	message.position = Vector2(area.end.x-message.size.x-22,bottom-message.size.y-24)
 	if message.position.x < goal.position.x+goal.size.x+10:
 		message.position.y = goal.position.y-message.size.y-14
 	for key in pins:
@@ -391,7 +394,7 @@ func _position():
 		var feet: Vector3 = game.people.customer_position(sim.s.queue[0].id)
 		var guest: Vector2 = game.camera.unproject_position(feet)
 		order.reset_size()
-		order.position = Vector2(guest.x-order.size.x/2,guest.y+7).round()
+		order.position = Vector2(guest.x-order.size.x/2,minf(guest.y+7,bottom-order.size.y-6)).round()
 		tail.position.x = order.size.x/2
 		if message.visible and order.get_rect().grow(6).intersects(message.get_rect()):
 			message.position.y = order.position.y-message.size.y-12
@@ -438,7 +441,12 @@ func _introduce(s: Dictionary, dt: float):
 
 func _toggle_speed():
 	if modal == "" and not game.pause.active():
+		if game.commerce.bridge != null and sim.can_change_speed() and sim.s.speed_left <= 0:
+			speed_btn.set_pressed_no_signal(false)
+			show_card("speed")
+			return
 		sim.toggle_speed()
+		if sim.speed == 1: game.save_game()
 
 func sync(dt: float):
 	var s: Dictionary = sim.s
@@ -465,7 +473,13 @@ func sync(dt: float):
 	cash.text = str(s.cash)
 	speed_btn.visible = sim.can_change_speed()
 	speed_btn.set_pressed_no_signal(sim.speed==2)
-	speed_btn.text = "2×" if sim.speed==2 else "1×"
+	var metered: bool = game.commerce.bridge != null
+	var speed_label := "2×" if sim.speed==2 else "1×"
+	if metered and sim.speed==2: speed_label += "\n" + w.clock(s.speed_left)
+	elif metered and s.speed_left<=0: speed_label = "2× +"
+	if speed_btn.text != speed_label:
+		speed_btn.text = speed_label
+		speed_btn.add_theme_font_size_override("font_size",17 if metered and sim.speed==2 and hit<85 else (21 if metered else 27))
 	menu_btn.visible = s.phase != "report" or modal==""
 	for id in shortcuts:
 		var item: Button = shortcuts[id]
@@ -552,6 +566,7 @@ func show_message(value: String, important:=false):
 	message.visible = modal.is_empty()
 
 func tap_world(pos: Vector2):
+	if pos.y >= area.end.y - game.floor_slot: return
 	if modal != "" or game.pause.active() or Time.get_ticks_msec() < blocked_until: return
 	if (order.visible and order.get_rect().has_point(pos)) or (target=="counter" and arrow.get_rect().has_point(pos)):
 		station("counter")
@@ -662,6 +677,8 @@ func hide_card():
 	game.commerce.enter("")
 	trail.clear()
 	modal = ""
+	# A card can be replaced within this same frame. Avoid a throwaway banner request.
+	_resume_banner.call_deferred()
 	market_tab = "packs"
 	scrolling = false
 	refresh_when_still = false
@@ -674,6 +691,9 @@ func hide_card():
 		popup = null
 	buttons.clear()
 	if game.pause.report: game.skip_step = true
+
+func _resume_banner():
+	if is_inside_tree() and modal == "" and game.loaded: game.commerce._banner()
 
 func preview_look(id: String):
 	if modal!="looks" or not sim.Looks.CATALOG.has(id): return
@@ -836,8 +856,8 @@ func show_card(id: String):
 		title = w.t("Gün %d  ·  Kapanış","Day %d  ·  Closing") % sim.s.day
 	var heading := txt(title,27 if id == "bulk" else 32,INK,sim.s.phase=="open" and width<680)
 	if id == "market":
-		if width >= 960: header.add_child(Icon.new(id,49))
-		if width >= 1110:
+		if width >= 1090: header.add_child(Icon.new(id,49))
+		if width >= 1230:
 			header.add_child(heading)
 		else:
 			heading.free()
@@ -850,7 +870,7 @@ func show_card(id: String):
 		header.add_child(time_chip)
 		shift_time = txt(w.clock(sim.s.left),22,LIGHT)
 		time_chip.add_child(shift_time)
-	if id in ["business","team","store","market"]:
+	if id in ["business","team","store"] or (id=="market" and (width >= 965 or sim.s.phase != "open")):
 		header.add_child(Icon.new("coin",36))
 		header.add_child(txt(str(sim.s.cash),26,TEAL))
 	if id != "report":
@@ -893,6 +913,7 @@ func choose(key: String):
 	show_card(modal)
 
 func commit(action: String, offer_day := 0, displayed_customer := -1):
+	if action == "next" and (modal != "report" or game.commerce.overlay or game.commerce.activity != ""): return
 	if action == "sell" and (modal != "counter" or sim.s.queue.is_empty() or displayed_customer != sim.s.queue[0].id): return
 	if action == "upgrade_oven" and modal != "upgrade_oven": return
 	if action in ["wrapping","tray_cart"] and (modal != "market" or market_tab != "gear"
@@ -902,6 +923,7 @@ func commit(action: String, offer_day := 0, displayed_customer := -1):
 		game.sounds.play("error")
 		show_card(modal)
 		return
+	if action == "next": game.commerce.advanced_day()
 	if action in ["normal_day","busy_day","cashier","manual","assistant_on","assistant_off"] or action in B.INVESTMENTS:
 		redraw_card()
 	elif action == "skip" and modal == "pause":
