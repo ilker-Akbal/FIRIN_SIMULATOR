@@ -1,4 +1,6 @@
-# Günışığı Fırını · 1.0.0-rc4
+# Günışığı Fırını · Mağaza ve reklam güncellemesi
+
+[Build 3 sonrası değişiklikler, ürün kataloğu ve mobil kabul listesi](docs/monetization-4.md). Bu dal henüz TestFlight’a yüklenmedi. Aşağıdaki Build 3 bağlantısı önceki sürümü açar.
 
 **26 Aralık 2026 · [TestFlight 1.0.0 (3)](https://appstoreconnect.apple.com/apps/6851883701/testflight/ios)** yalnızca **Firin - Personal QA** iç test grubunda. Build 1 ve 2 korundu. [iOS sonuçları](docs/ios.md) · [Android doğrulaması](docs/android.md). App Review gönderimi veya herkese açık yayın yapılmadı.
 
@@ -35,20 +37,29 @@ Oyun içi bilgi kartları, görevler, mağaza ve yönetim ekranları açıkken z
 
 ## Mağaza ve reklamlar
 
-Ana ekrandaki **Mağaza** dört sekmeyle açılır.
+Ana ekrandaki **Mağaza** beş sekmeyle açılır.
 
-- **Paketler** kalıcı Mahalle Siparişleri paketini ve Bannerları Kaldır ürününü cihaz mağazasından alınan yerel fiyatlarla gösterir. Paketin sahibi okul görevlerine doğrudan geçebilir.
+- **Paketler** kalıcı Mahalle Siparişleri paketini ve Reklamları Kaldır ürününü cihaz mağazasından alınan yerel fiyatlarla gösterir. Paketin sahibi okul görevlerine doğrudan geçebilir.
+- **Para** sekmesinden 150, 500 ve 1.200 oyun parası alabilirsiniz. Paketler tekrarlanabilir. Kasa artışı faaliyet kârını etkilemez. Para bu kayıtta kalır. Kalıcı ürünleri geri yüklemek harcanmış veya önceki kayıttaki parayı yeniden vermez.
 - **Ekipman** içindeki paketleme seti ve tepsi arabası hazırlıkta bir kez oyun parasıyla alınır. Harcama yatırıma yazılır. Ekipmanlar kayıtla birlikte kalır.
 - **Ödül** ikinci günden itibaren satışlı bir kapanışın ardından satış başına bir para, en fazla 24 para sunar. İsteğe bağlı reklamın kazanım sinyali aynı teklif için bir kez ödeme yapar. Erken kapatma ödeme sağlamaz. Teklif alınana kadar korunur.
 - **Diğer** bölümünde satın alımları geri yükleyebilir ve gerektiğinde gizlilik tercihlerini değiştirebilirsiniz.
 
-Banner alanı yalnız ikinci günden itibaren mağaza ve kapanışta, istek yapılabildiğinde ayrılır. Banner kaldırma hakkı varsa veya yükleme başarısız olursa boşluk kalmaz. Bir sonraki ziyarette yeniden denenebilir. Banner kaldırıldığında isteğe bağlı ödüllü reklam kullanılabilir.
+İkinci günden itibaren reklam isteği yapılabildiğinde oyun ekranının altında, mağazada ve kapanışta banner için yer ayrılır. Banner kaldırma hakkı varsa veya yükleme başarısız olursa boşluk kalmaz. Bir sonraki ziyarette yeniden denenebilir. Banner kaldırıldığında isteğe bağlı ödüllü reklam kullanılabilir.
+
+İki oyun günü tamamlandığında **Yeni güne başla** düğmesi hazır bir geçiş reklamını bir kez gösterebilir. Oyun yüklemeyi beklemez. Kapanışta ödüllü reklam izlediyseniz ikinci bir reklam çıkmaz. Mevcut banner kaldırma hakkınız geçiş reklamını da kapatır.
+
+Mobilde hazırlık sırasında **Ekip** ekranından, işe aldığınız kasiyer için 18, raf çırağı için 24 parayı birer ödüllü reklamla o günün bordrosundan düşebilirsiniz. Seçtiğiniz çalışan o gün vardiyaya girer. Ertesi gün normal maaşı geçerlidir.
+
+Mobilde ikinci günden itibaren 2× hız için ilk 10 gerçek dakika ücretsizdir. Sayaç yalnızca 2× açıkken ve oyun ilerlerken çalışır. Süre bitince oyun 1× hızına döner. Hız düğmesine dokunup reklamı tamamlarsanız 10 dakika daha 2× kullanabilirsiniz. Gün değişiminde ve yeniden açılışta kalan süre korunur. Reklam köprüsü bulunmayan masaüstü sürümünde hız sınırlaması yoktur.
 
 İç test sürümünde **Mağaza → Diğer → Reklam tanısı · TEST** üzerinden StoreKit sorgusunu ve uygulanan hakkı ayrı inceleyebilirsiniz. Tanı ile hata sonrasında gösterilen elle reklam deneme düğmesi yalnız iç test sinyali alan sürümlerde açılır.
 
 Tanı ekranı UMP yanıtı, `canRequestAds`, SDK başlangıcı, banner ve ödüllü reklamın son durumunu gösterir. Ekrana geçince banner gizlenir. Yeni istek gönderilmez. Son 16 olay yalnızca bellekte tutulur. Hesap, cihaz, makbuz ve işlem kimliği kaydedilmez. Bu ekrandan oyun parası veya ürün hakkı verilmez.
 
 ## Kayıt ve kontrol
+
+Şema 12, önceki kayda bir kez 600 saniye verir ve gün geçişi sayacını sıfırdan başlatır. Alışveriş hakkını, ekipmanları, vardiyayı ve bekleyen ödülü korur. Şema 12’yi Build 3 veya daha eski bir sürümle açmayın.
 
 Şema 11, şema 10 kaydına iki ekipmanı satın alınmamış olarak ekler. Ürün hakları, bekleyen ödül ve vardiya sayaçları korunur. Şema 11 kaydını Build 2 ile açmayın.
 
@@ -61,6 +72,8 @@ godot --headless --resolution 1560x720 --script tests/ios_headless.gd
 godot --headless --script tests/rc3_rules.gd
 godot --headless --resolution 960x720 --script tests/rc3_live.gd
 godot --headless --resolution 1560x720 --script tests/store_touch.gd
+godot --headless --resolution 1560x720 --script tests/monetization.gd
+godot --headless --resolution 1560x720 --script tests/mobile_banner.gd
 ```
 
 İlk komut kaynakları içe aktarır. İlk test 13 günlük oyun akışını, küçük rafı, fireyi, ücretleri, kartları, yerleşimi, eski kayıtları ve 24 satışla 6 kafe tesliminin aynı gün yapılmasını sınar. İkinci test iOS deneme akışını masaüstünde taklit sağlayıcıyla çalıştırır. Önceki sürüm testleri eski menü, bekleme ve stok kurallarının tarihsel örnekleridir.
