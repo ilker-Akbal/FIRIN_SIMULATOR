@@ -1,8 +1,5 @@
 name: Firin App Store media
 on:
-  push:
-    branches: [release/1.0.0-rc2]
-    paths: ['.github/workflows/store-media.yml']
   workflow_dispatch:
     inputs:
       mode:
@@ -52,5 +49,5 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
-          MEDIA_MODE: ${{ github.event_name == 'push' && 'inspect' || inputs.mode }}
+          MEDIA_MODE: ${{ inputs.mode }}
         run: /usr/bin/python3 -I tools/asc_media.py "$MEDIA_MODE"
