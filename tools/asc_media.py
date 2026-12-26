@@ -1,0 +1,201 @@
+"""Firin iOS 1.0.0. Add verified simulator PNGs to the draft only.
+No submission, publishing, contacts, price or deletion endpoint is used.
+"""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import ssl
+import sys
+import time
+from urllib.error import HTTPError
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+
+APP = '6851883701'
+BUNDLE = 'com.firinsimulator.bakery'
+ASC = 'https://api.appstoreconnect.apple.com'
+PRODUCTS = {'6852543062': 'coins_150', '6852543008': 'coins_500', '6852543069': 'coins_1200',
+            '6851885257': 'remove_banners', '6851900716': 'neighborhood_orders'}
+SCREENS = ('bakery', 'menu', 'plan', 'school')
+DISPLAYS = {'iphone': 'APP_IPHONE_67', 'ipad': 'APP_IPAD_PRO_3GEN_129'}
+LANG = {'tr': 'tr','en-US': 'en'}
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+client = build_opener(NoRedirect, HTTPSHandler(context=ssl.create_default_context()))
+
+
+def token():
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, utils
+    def encode(x):
+        return base64.urlsafe_b64encode(x).rstrip(b'=')
+    def part(obj):
+        return encode(json.dumps(obj, separators=(',', ':')).encode())
+    key = serialization.load_pem_private_key(base64.b64decode(os.environ['ASC_KEY_BASE64']), password=None)
+    now = int(time.time())
+    signing_input = part(dict(alg="ES256", kid=os.environ["ASC_KEY_ID"], typ="JWT")) + b'.' + part(
+        dict(iss=os.environ["ASC_ISSUER_ID"], iat=now-10, exp=now+600, aud="appstoreconnect-v1"))
+    sig = key.sign(signing_input, ec.ECDSA(hashes.SHA256()))
+    return (signing_input + b'.' + encode(b''.join(i.to_bytes(32, "big") for i in utils.decode_dss_signature(sig)))).decode()
+
+
+def api(path, method='GET', data=None, missing=False):
+    assert path.startswith('/v1/') or path.startswith('/v2/')
+    req = Request(ASC + path, data=None if data is None else json.dumps({"data":data}).encode(),
+                  method=method, headers={"Authorization":"Bearer "+token(), "Content-Type":"application/json"})
+    for n in range(4):
+        try:
+            with client.open(req,timeout=45) as reply:
+                return json.load(reply)['data']
+        except HTTPError as e:
+            if missing and e.code == 404: return None
+            if method == 'GET' and n < 3 and e.code in (429,500,502,503,504):
+                time.sleep(4+n*5)
+                continue
+            print(method,path.split('?')[0],e.code)
+            try:
+                for error in json.load(e)['errors'][:3]:
+                    print(error.get('code'),str(error.get('source',{}))[:100])
+            except (ValueError,KeyError): pass
+            raise RuntimeError('Apple metadata request failed') from None
+
+
+def reserve(resource, attrs, key, parent):
+    body = {"type":resource,"attributes":attrs,"relationships":{key:{"data":{"type":parent["type"],"id":parent["id"]}}}}
+    return api('/v1/'+resource,'POST',body)
+
+
+def state(obj):
+    return obj['attributes']['assetDeliveryState']['state']
+
+
+def upload(resource, key, parent, path, old):
+    raw = path.read_bytes()
+    checksum = hashlib.md5(raw,usedforsecurity=False).hexdigest()  # App Store asset transport checksum
+    if old:
+        if state(old)=='COMPLETE' and old['attributes'].get('sourceFileChecksum')==checksum:
+            print('Already complete',path.name)
+            return
+        if old['attributes']['fileName']!=path.name or state(old) not in ['AWAITING_UPLOAD','UPLOAD_COMPLETE','PROCESSING']:
+            raise RuntimeError('Existing asset differs. No overwrite.')
+        obj = old
+    else:
+        obj = reserve(resource,{'fileName':path.name,'fileSize':len(raw)},key,parent)
+    dest = '/v1/'+resource+'/'+obj['id']
+    if state(obj)=='AWAITING_UPLOAD':
+        ops = obj['attributes']['uploadOperations']
+        cursor = 0
+        for op in sorted(ops,key=lambda x:x['offset']):
+            url = urlparse(op['url'])
+            if url.scheme!='https' or not url.hostname.endswith(('.apple.com','.icloud.com')) or op['method']!='PUT':
+                raise RuntimeError('Unexpected upload destination')
+            if op['offset']!=cursor: raise RuntimeError('Invalid upload range')
+            headers = {h['name']:h['value'] for h in op['requestHeaders']}
+            if any(k.lower() in ('authorization','cookie','host') for k in headers):
+                raise RuntimeError('Unexpected transport header')
+            chunk = raw[cursor:cursor+op['length']]
+            with client.open(Request(op['url'],data=chunk,headers=headers,method='PUT'),timeout=90) as r:
+                if r.status//100!=2: raise RuntimeError('Failed asset upload')
+            cursor+=len(chunk)
+        if cursor!=len(raw): raise RuntimeError('Missing bytes')
+        api(dest,'PATCH',{'type':resource,'id':obj['id'],'attributes':{'uploaded':True,'sourceFileChecksum':checksum}})
+    for n in range(25):
+        obj=api(dest)
+        if state(obj)=='COMPLETE':
+            print('COMPLETE',path.name,flush=True)
+            return
+        if state(obj)=='FAILED':
+            errors = obj['attributes']['assetDeliveryState'].get('errors') or []
+            print('Asset rejected',path.name,[e.get('code') for e in errors])
+            break
+        time.sleep(3)
+    raise RuntimeError('Apple asset delivery incomplete')
+
+
+def verify():
+    if api('/v1/apps/'+APP)['attributes']['bundleId']!=BUNDLE: raise RuntimeError('Wrong bundle')
+    versions=api('/v1/apps/'+APP+'/appStoreVersions?filter%5Bplatform%5D=IOS&filter%5BversionString%5D=1.0.0')
+    if len(versions)!=1: raise RuntimeError('Unexpected app versions')
+    a=versions[0]['attributes']
+    print('iOS',a['versionString'],a.get('appStoreState'),a['releaseType'])
+    if a['releaseType']!='MANUAL' or a['appStoreState']!='PREPARE_FOR_SUBMISSION':
+        raise RuntimeError('Only the manual draft may be updated')
+    locales = api('/v1/appStoreVersions/'+versions[0]['id']+'/appStoreVersionLocalizations')
+    if {l['attributes']['locale'] for l in locales}!=set(LANG): raise RuntimeError('Verify localizations')
+    return locales
+
+
+def products(root,write):
+    for product,suffix in PRODUCTS.items():
+        url = '/v2/inAppPurchases/'+product
+        p=api(url)
+        if p['attributes']['productId']!=BUNDLE+'.'+suffix: raise RuntimeError('Unexpected product')
+        old=api(url+'/appStoreReviewScreenshot',missing=True)
+        print(suffix,p['attributes']['state'],state(old) if old else 'no screenshot',flush=True)
+        if not write or (old and state(old)=='COMPLETE'): continue
+        screen='coins' if suffix.startswith('coins_') else 'store'
+        upload('inAppPurchaseAppStoreReviewScreenshots','inAppPurchaseV2',p,root/f'iphone-ios-en-{screen}.png',old)
+
+
+def storefront(root,locales,write):
+    for loc in locales:
+        lang=LANG[loc['attributes']['locale']]
+        sets=api('/v1/appStoreVersionLocalizations/'+loc['id']+'/appScreenshotSets')
+        for device,display in DISPLAYS.items():
+            current=next((v for v in sets if v['attributes']['screenshotDisplayType']==display),None)
+            if not current and write:
+                current=reserve('appScreenshotSets',{'screenshotDisplayType':display},'appStoreVersionLocalization',loc)
+            items=api('/v1/appScreenshotSets/'+current['id']+'/appScreenshots') if current else []
+            print(lang,device,len(items),'existing',flush=True)
+            if not write: continue
+            files=[root/f'{device}-ios-{lang}-{scene}.png' for scene in SCREENS]
+            if {v['attributes']['fileName'] for v in items} - {f.name for f in files}:
+                raise RuntimeError('Other screenshots exist, review before adding')
+            for path in files:
+                old=next((v for v in items if v['attributes']['fileName']==path.name),None)
+                upload('appScreenshots','appScreenshotSet',current,path,old)
+
+
+def prepare(src,dest):
+    # Lossless encoding only. Never resize, composite or use screenshots with a QA overlay.
+    from PIL import Image
+    dest.mkdir(exist_ok=True)
+    for device in DISPLAYS:
+        for lang in LANG.values():
+            screens = list(SCREENS)
+            if device=='iphone' and lang=='en': screens.extend(['coins','store'])
+            for scene in screens:
+                name=f'{device}-ios-{lang}-{scene}.png'
+                with Image.open(src/name) as image:
+                    sizes = [(2868,1320),(2796,1290)] if device=='iphone' else [(2752,2064),(2732,2048)]
+                    if image.format!='PNG' or image.size not in sizes or image.mode not in ('RGB','RGBA'):
+                        raise RuntimeError(f'Unexpected capture {name} {image.size}')
+                    if image.mode=='RGBA' and image.getchannel('A').getextrema()!=(255,255):
+                        raise RuntimeError('Transparency in capture')
+                    image.convert('RGB').save(dest/name,'PNG')
+
+
+if __name__=='__main__':
+    mode=sys.argv[1]
+    root=Path('media')
+    if mode=='prepare':
+        prepare(Path('captures'),root)
+    elif mode in ('inspect','upload'):
+        try:
+            locales=verify()
+            products(root, mode=='upload')
+            storefront(root, locales, mode=='upload')
+        except HTTPError as err:
+            raise SystemExit('Upload status '+str(err.code)) from None
+        except Exception as err:
+            # Never log signed upload URLs, Apple keys or HTTP headers.
+            print('Stopped',type(err).__name__,str(err) if type(err)==RuntimeError else '')
+            raise SystemExit(1) from None
+    else: raise SystemExit('Unknown mode')

@@ -1,0 +1,53 @@
+name: Firin App Store media
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Inspect existing media or add the approved iOS 1.0.0 captures
+        type: choice
+        options: [inspect, upload]
+        default: inspect
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: firin-apple-media
+
+jobs:
+  media:
+    if: github.repository == 'ilker-Akbal/FIRIN_SIMULATOR' && github.ref == 'refs/heads/release/1.0.0-rc2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify local tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-cryptography python3-pil
+      - name: Read only the reviewed device runs for this binary
+        if: inputs.mode == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source=52018139568
+          sha=777371c44c7480031751aa011379eacb14af79f3
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source" |
+            jq -e --arg sha "$sha" '.head_sha==$sha and .event=="workflow_dispatch" and .path==".github/workflows/ios.yml"' >/dev/null
+          for device in iphone ipad; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source/jobs" |
+              jq -e --arg run "simulator ($device)" 'any(.jobs[]; .name==$run and .conclusion=="success")' >/dev/null
+            gh run download "$source" -n "ios-simulator-$device-$source-1" -D captures
+          done
+          /usr/bin/python3 -I tools/asc_media.py prepare
+      - name: Verify manual draft and process media with App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+          MEDIA_MODE: ${{ inputs.mode }}
+        run: /usr/bin/python3 -I tools/asc_media.py "$MEDIA_MODE"
