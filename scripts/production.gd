@@ -20,12 +20,22 @@ static func restock(s: Dictionary, recipe: String) -> void:
 		s.stock[key] = maxi(s.stock[key], need[key])
 
 
+static func wholesale(s: Dictionary, recipe: String) -> void:
+	# The mill sells whole lots. Book its rebate separately from standard cost.
+	var payment: int = B.WHOLESALE * B.recipe(recipe).cost - B.REBATE
+	s.cash -= payment
+	s.daily.purchases += payment
+	s.daily.rebates += B.REBATE
+	for key in B.recipe(recipe).ingredients:
+		s.stock[key] += B.WHOLESALE * B.recipe(recipe).ingredients[key]
+
+
 static func portion(s: Dictionary, recipe: String) -> void:
 	var need: Dictionary = B.recipe(recipe).ingredients
 	if not s.rescue:
 		for key in need:
 			s.stock[key] -= need[key]
-	s.bench = {"recipe": recipe, "left": B.recipe(recipe).prep, "rescue": s.rescue}
+	s.bench = {"recipe": recipe, "left": B.prep_time(recipe, s.mixer), "rescue": s.rescue}
 
 
 static func load_oven(s: Dictionary) -> void:

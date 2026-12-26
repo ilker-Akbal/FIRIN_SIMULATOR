@@ -16,6 +16,9 @@ const CASHIER_SPOT := Vector3(1.97, 0, 1.73)
 
 var baker := Person.new()
 var cashier := Person.new()
+var assistant := Person.new()
+var second_tray := MeshInstance3D.new()
+var crate: MeshInstance3D
 var parcel: MeshInstance3D
 var tray := MeshInstance3D.new()
 var dough: MeshInstance3D
@@ -37,6 +40,14 @@ func _ready() -> void:
 	cashier.position = CASHIER_SPOT
 	cashier.scale = Vector3.ONE * 1.06
 	cashier.hide()
+	assistant.name = "StockAssistant"
+	add_child(assistant)
+	assistant.build(2)
+	assistant.hide()
+	add_child(second_tray)
+	second_tray.hide()
+	crate = _supply_crate()
+	crate.hide()
 	parcel = _make_parcel()
 	parcel.hide()
 	add_child(tray)
@@ -56,6 +67,39 @@ func _ready() -> void:
 		guests.append(guest)
 
 
+func _supply_crate() -> MeshInstance3D:
+	var m := Person.Model.new()
+	m.shape("box", Vector3.ZERO, Vector3(0.84, 0.27, 0.5), "bf6930")
+	for side in [-1.0, 1.0]:
+		m.shape("box", Vector3(0, 0.12, side * 0.25), Vector3(0.88, 0.09, 0.05), "ffb55f")
+		m.ball(Vector3(side * 0.18, 0.19, 0), Vector3(0.36, 0.45, 0.4), "fff1ce")
+		m.shape("box", Vector3(side * 0.18, 0.40, 0), Vector3(0.22, 0.06, 0.12), "19756d")
+	return m.attach(self)
+
+
+func _assistant_pose(s: Dictionary, dt: float) -> void:
+	assistant.visible = s.get("assistant", false) and s.phase == "open"
+	second_tray.visible = assistant.visible and s.get("transfer",0.0) > 0
+	if not assistant.visible: return
+	var idle := Vector3(-2.65, 0, -1.15)
+	var progress := 1.0 - float(s.get("transfer", 0.0)) / Balance.TRANSFER
+	if second_tray.visible:
+		var start := Vector3(-1.52, 0, -1.31)
+		var finish := Vector3(-1.37, 0, 1.50)
+		var approach := smoothstep(0, 0.23, progress)
+		var walk := smoothstep(0.23, 0.92, progress)
+		assistant.position = idle.lerp(start, approach).lerp(finish, walk)
+		assistant.animate(dt, 0.08, 2.0, "carry", progress)
+		second_tray.mesh = Bakery.tray_mesh(s.oven.recipe, false)
+		second_tray.scale = Vector3.ONE * 0.77
+		second_tray.position = OVEN_TRAY.lerp(assistant.position + Vector3(0,1.04,0.62), approach)
+	else:
+		if dt == 0 or assistant.position == Vector3.ZERO: assistant.position = idle
+		assistant.position = assistant.position.move_toward(idle, dt * 2.6)
+		var returning := not assistant.position.is_equal_approx(idle)
+		assistant.animate(dt, -2.7 if returning else 0.5, 2.6 if returning else 0.0, "idle")
+
+
 func _make_parcel() -> MeshInstance3D:
 	var m := Person.Model.new()
 	m.shape("box", Vector3(0, 0.161, 0), Vector3(0.41, 0.322, 0.297), "d68a48")
@@ -71,9 +115,10 @@ func sync(s: Dictionary, dt: float) -> void:
 	var staffed: bool = s.get("cashier", false) and s.phase == "open"
 	var service: Dictionary = s.get("service", {})
 	var pose := [s.player, s.job.get("stage"), s.job.get("left"), s.arrived, s.queue.size(),
-		staffed, service.get("id"), service.get("left")]
+		staffed, s.get("transfer"), s.get("assistant"), service.get("id"), service.get("left")]
 	if dt == 0 and pose == last_pose:
 		return
+	_assistant_pose(s, dt)
 	cashier.visible = staffed
 	parcel.visible = staffed and not service.is_empty()
 	if staffed:
@@ -128,14 +173,15 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 		backstep = backstep.move_toward(Vector2.ZERO, 3.1 * dt)
 		at += backstep
 		speed = 3.1 if not backstep.is_zero_approx() else 0.0
-	tray.visible = stage == "carry"
+	crate.visible = stage == "carry" and job.action == "buy"
+	tray.visible = stage == "carry" and not crate.visible
 	dough.visible = stage == "work" and job.action == "prepare"
 	if stage != "":
 		progress = clampf(1.0 - job.left / job.duration, 0, 1)
 	var pickup := 0.0
 	if stage == "walk":
 		var end: Vector2 = PLACES[job.to]
-		speed = Balance.WALK_SPEED
+		speed = (at.distance_to(PLACES.center) + end.distance_to(PLACES.center)) / job.duration
 		var distance: float = progress * speed * job.duration
 		var first := at.distance_to(PLACES.center)
 		if distance < first:
@@ -161,7 +207,7 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 		else:
 			motion = "carry"
 			yaw = atan2(delta.x, delta.y)
-			speed = Balance.CARRY_SPEED / (1.0 - pickup)
+			speed = delta.length() / (job.duration * (1.0 - pickup))
 			at = at.lerp(end, (progress - pickup) / (1.0 - pickup))
 	elif stage == "work":
 		yaw = FACING[station]
@@ -176,6 +222,10 @@ func _baker_pose(station: String, job: Dictionary, dt: float) -> void:
 			motion = "serve"
 	baker.position = Vector3(at.x, 0, at.y)
 	baker.animate(dt, yaw, speed, motion, progress, beat)
+	if crate.visible:
+		var hand := baker.transform * Transform3D(Basis.IDENTITY, Vector3(0,1.09 + 0.03 * sin(baker.stride),0.58))
+		crate.transform = hand
+		crate.position.y -= 0.14 * (1.0 - sin(PI * progress))
 	if tray.visible:
 		_transfer(job, progress, pickup)
 

@@ -55,6 +55,7 @@ func native_event(raw: String):
 		"ready": note("Native environment "+str(data.get("environment")))
 		"products": note("Native product count "+str(data.get("prices",{}).size()))
 		"rights": note("Native entitlement count "+str(data.get("products",[]).size()))
+		"banner_state": note("Banner "+str(data.get("status"))+" code="+str(data.get("code","")))
 		"ads":
 			ads_event = true
 			note("Native ads allowed=%s privacyOptionsRequired=%s" % [data.get("allowed"),data.get("privacy")])
@@ -68,9 +69,10 @@ func capture(name: String, modal: String):
 	note(name+" begin process_frame")
 	await settle()
 	note(name+" end process_frame, begin frame_post_draw")
-	RenderingServer.render_loop_enabled = true
-	await RenderingServer.frame_post_draw
-	RenderingServer.render_loop_enabled = false
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.render_loop_enabled = true
+		await RenderingServer.frame_post_draw
+		RenderingServer.render_loop_enabled = false
 	note(name+" end frame_post_draw")
 	var slot: float = game.commerce.reserve()
 	var safe: Rect2 = h.area
@@ -80,6 +82,7 @@ func capture(name: String, modal: String):
 		"%s within safe area, reserved height %.1f" % [name,slot])
 	if modal in ["market","report"] and game.commerce.bridge != null:
 		check(slot > 0, name+" ad slot reserved")
+	if DisplayServer.get_name() == "headless": return
 	var shot := get_viewport().get_texture().get_image()
 	if shot.save_png("user://ios-"+name+".png") != OK: check(false,"Screenshot "+name)
 	note(name+" saved")
@@ -114,6 +117,8 @@ func run():
 	else:
 		note("Desktop script check only, no iOS bridge")
 	check(game.loaded and sim.s.day == 1 and not game.pause.native,"free first day without authentication")
+	check(h.modal=="welcome" and not game.pause.active(),"live first-run tutorial")
+	h.hide_card()
 	if cancellation_run():
 		await native_cancellations()
 		finish()
@@ -126,10 +131,10 @@ func run():
 	sim.changed.disconnect(game.save_game)
 	career()
 	sim.changed.connect(game.save_game)
-	note("Day 15 ready")
+	note("Day 13 ready")
 	var baseline: Dictionary = sim.snapshot()
 	await native_screens()
-	check(sim.restore(baseline),"return to day 15")
+	check(sim.restore(baseline),"return to day 13")
 	await free_order()
 	if game.commerce.bridge != null:
 		check(not game.commerce.querying,"native product request completed")
@@ -155,8 +160,7 @@ func native_cancellations():
 	sim.changed.connect(game.save_game)
 	game.sync(0)
 	await settle()
-	h.show_card("pause")
-	h.visit("market")
+	h.shortcuts.market.pressed.emit()
 	var c = game.commerce
 	var deadline := Time.get_ticks_msec()+145000
 	while (c.querying or c.overlay or not ads_event) and Time.get_ticks_msec() < deadline:
@@ -179,7 +183,6 @@ func native_cancellations():
 	if c.activity != "" or c.overlay: return
 	await capture("after-"+action,"market")
 	h.back()
-	h.back()
 	await settle()
 	check(not game.pause.active() and h.modal == "","back to free play after native dialogs")
 	await capture("returned","")
@@ -187,27 +190,36 @@ func native_cancellations():
 func career():
 	# Stock and progress are generated using the released game commands.
 	sim.restore(game.Sim.new().snapshot())
-	for item in ["loaf","loaf","simit","simit","loaf","simit","simit","loaf","simit","simit","pogaca","pogaca","pogaca","loaf"]:
+	for day in range(1,13):
 		var s: Dictionary = sim.s
-		if s.day == 4: act("upgrade")
-		if s.day == 9: act("upgrade_oven")
-		if s.day >= 6 and s.day <= 12: act("cashier")
-		if not s.menu[item]: act("toggle",item)
-		for key in ["loaf","simit","pogaca"]:
-			if key != item and s.menu[key]: act("toggle",key)
-		for i in range(0,sim.demand(),6): cook(item)
-		if s.day > 1: act("open")
-		if s.cashier: sim.step(s.left)
+		if day == 5: act("upgrade")
+		if day == 7: act("hire_cashier")
+		if day == 1:
+			cook("loaf")
+			cook("loaf")
 		else:
-			for i in sim.demand():
-				if not s.oven.is_empty() and sim.shelf_count()+6<=sim.capacity(): act("shelve")
-				if s.queue.is_empty(): sim.step(s.arrival)
-				act("sell")
+			var rows: Dictionary = sim.production_plan()
+			for item in rows:
+				cook(item)
+				rows[item].trays -= 1
+			for item in rows:
+				if rows[item].trays == 0: continue
+				if s.oven.is_empty(): cook(item)
+				else:
+					if sim.price(item): act("buy",item)
+					act("prepare",item)
+			act("open")
+		for tick in 300:
+			if s.phase == "report": break
+			if s.oven.get("left",1) <= 0 and sim.shelf_count()+6<=sim.capacity(): act("shelve")
+			elif not s.bench.is_empty() and s.oven.is_empty(): act("bake")
+			elif sim.reason("sell")=="": act("sell")
+			else: sim.step(1.0)
+		check(s.phase=="report" and sim.daily_sales()==sim.demand(),"mixed demand day "+str(day))
+		if errors: return
 		act("next")
 
 func native_screens():
-	act("toggle","simit")
-	act("toggle","pogaca")
 	for item in ["loaf","simit","pogaca"]: cook(item)
 	h.flash = 0
 	game.sync(0)
@@ -228,8 +240,7 @@ func native_screens():
 		h.hide_card()
 		if lang == "en" and size.aspect() > 1.7:
 			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-		h.show_card("pause")
-		h.visit("market")
+		h.shortcuts.market.pressed.emit()
 		var c = game.commerce
 		# StoreKit can return both products after the UMP overlay closes.
 		# Keep the timeout below the runner's no-progress watchdog.
@@ -247,7 +258,7 @@ func native_screens():
 					check(not h.buttons.has(key) and h.buttons.has("products"),lang+" unavailable "+key+" offers retry only")
 		await capture(lang+"-store","market")
 		# Anchor to the second tile, not a percentage of the variable-height list.
-		var tile: Control = h.body.get_child(1 if c.bridge != null else 2)
+		var tile: Control = h.body.get_node("Products")
 		h.body.get_parent().scroll_vertical = int(tile.position.y)
 		await capture(lang+"-banners","market")
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
@@ -256,8 +267,7 @@ func native_screens():
 		h.visit("task","S1")
 		await capture(lang+"-order","task")
 		for i in 3: h.back()
-		check(game.pause.manual and h.modal == "pause" and not game.pause.panel,lang+" closing cards preserves manual pause")
-		h.back()
+		check(not game.pause.active() and h.modal == "" and not game.pause.panel,lang+" orders and market return to game")
 
 func press(key: String):
 	if not h.buttons.has(key) or h.buttons[key].disabled:
@@ -277,7 +287,7 @@ func free_order():
 	cook("loaf")
 	delivery("F1",true)
 	check("F1" in sim.s.stamps and sim.s.daily.order_revenue == 42,"F1 free delivery")
-	for i in 2: cook("loaf")
+	for item in ["loaf","simit","pogaca"]: cook(item)
 	act("open")
 	game.sync(0)
 	h.speed_btn.pressed.emit()
@@ -295,15 +305,15 @@ func free_order():
 		lifecycle_started = false
 		await settle()
 		check(paused and resumed and not game.pause.background and not game.pause.unfocused,
-			"simulator background and foreground while paused by panel")
+			"simulator background and foreground with live panel")
 	game.realtime_test = false
-	check(sim.s.left == left and game.pause.panel,"plan holds clock at 2x")
+	check(sim.s.left < left and game.pause.panel and not game.pause.active(),"plan keeps clock running at 2x")
 	h.hide_card()
 	h.speed_btn.pressed.emit()
 	check(sim.speed == 1 and not game.pause.active(),"1x after closing panel")
 	sim.step(sim.s.left)
 	game.sync(0)
-	check(sim.daily_sales() == 12 and game.pause.report,"F1 closing with 12 regular sales")
+	check(sim.daily_sales() == 18 and game.pause.report,"F1 closing with 18 regular sales")
 	for lang in ["tr","en"]:
 		game.w.lang = lang
 		h.show_card("report")
@@ -359,12 +369,13 @@ func simulated_checks():
 	h.show_card("production_plan")
 	await capture("mock-S1","production_plan")
 	h.hide_card()
-	for item in ["loaf","loaf","simit","loaf"]: cook(item)
+	for item in ["loaf","simit","pogaca","simit"]: cook(item)
 	act("open")
 	sim.step(5*sim.s.interval+2.1)
 	check(sim.daily_sales() == 6,"S1 second stage at six sales")
-	delivery("S1")
 	act("shelve")
+	delivery("S1")
+	cook("loaf")
 	sim.step(sim.s.left)
 	game.sync(0)
 	check("S1" in sim.s.stamps and sim.daily_sales() == 18 and sim.s.daily.order_cost == 42,"S1 second delivery and closing")

@@ -84,7 +84,11 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         let points = slot.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
         let area = points.intersection(window.safeAreaLayoutGuide.layoutFrame)
         let width = floor(area.width)
-        guard width >= 320, area.height > 0 else { hideBanner(); return }
+        guard width >= 320, area.height > 0 else {
+            hideBanner()
+            send("banner_state", ["status": "size"])
+            return
+        }
         var size = largeAnchoredAdaptiveBanner(width: width)
         if size.size.height > area.height {
             // Classic anchored adaptive is still supported in SDK 13.
@@ -93,6 +97,7 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
         }
         guard size.size.height > 0, size.size.height <= area.height, size.size.width > 0, size.size.width <= width else {
             hideBanner()
+            send("banner_state", ["status": "size"])
             return
         }
         let frame = CGRect(x: area.midX - size.size.width / 2, y: area.maxY - size.size.height,
@@ -116,11 +121,18 @@ extension FirinNative: BannerViewDelegate, FullScreenContentDelegate {
     func bannerViewDidReceiveAd(_ view: BannerView) {
         guard view === banner, canRequest, slot != nil, !noBanners, overlay == nil else { return }
         layoutBanner()
-        if banner === view { view.isHidden = false }
+        if banner === view {
+            view.isHidden = false
+            send("banner_state", ["status": "visible"])
+        }
     }
 
     func bannerView(_ view: BannerView, didFailToReceiveAdWithError error: Error) {
-        if view === banner { hideBanner() }
+        if view === banner {
+            hideBanner()
+            // Never forward user identifiers or the raw SDK error.
+            send("banner_state", ["status": "failed", "code": (error as NSError).code])
+        }
     }
 
     private func loadReward(_ id: String) {

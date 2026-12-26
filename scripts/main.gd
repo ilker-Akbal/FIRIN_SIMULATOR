@@ -48,6 +48,8 @@ func _ready():
 	loaded = true
 	commerce.start(self,test_provider)
 	sync(0)
+	if store.status == "" and sim.s.day == 1 and sim.s.tutorial == 0 and not sim.s.skipped and sim.s.phase == "prep":
+		hud.show_card("welcome")
 	if store.status != "":
 		hud.show_message(w.notice(store.status), true)
 
@@ -99,8 +101,11 @@ func _scene():
 func _resize():
 	var vs := get_viewport().get_visible_rect().size
 	var target := Vector3(0,1.46,0.9)
-	camera.look_at_from_position(target + Vector3(6.5,13.0,19.5),target,Vector3.UP)
-	camera.size = maxf(11.6, 16.2*vs.y/vs.x)
+	# Reduce empty corners on wide phones without cropping workstations on tablets.
+	var wide := smoothstep(1.4, 2.1, vs.x / vs.y)
+	target.y += 0.19 * wide
+	camera.look_at_from_position(target + Vector3(6.5 - 2.5 * wide,13.0 - 2.2 * wide,19.5),target,Vector3.UP)
+	camera.size = maxf(11.5 - 1.55 * wide, 16.2*vs.y/vs.x)
 	hud.layout()
 
 func _process(delta: float):

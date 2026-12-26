@@ -8,7 +8,8 @@ const Looks := preload("res://scripts/looks.gd")
 const Production := preload("res://scripts/production.gd")
 const Customers := preload("res://scripts/customers.gd")
 const N := preload("res://scripts/neighborhood.gd")
-const VERSION := 9
+const VERSION := 10
+const NEW_COSTS := {"waste": 0, "waste_cost": 0, "rebates": 0}
 const STORE_ENVIRONMENTS := ["play_test", "play", "apple_sandbox", "apple", "mock"]
 const STORE_PRODUCTS := ["remove_banners", "neighborhood_orders"]
 const NEW_DAILY := {"order_qty":0, "order_revenue":0, "order_cost":0, "ad_cash":0, "ad_source":0}
@@ -18,6 +19,7 @@ const STATIONS := {
 }
 const LEDGER := {
 	"revenue": 0, "cost": 0, "expenses": 0, "waived": 0, "wages": 0, "promotion": 0,
+	"waste": 0, "waste_cost": 0, "rebates": 0,
 	"investment": 0, "purchases": 0, "labor": 0, "loaf": 0, "simit": 0, "pogaca": 0,
 	"bulk_qty": 0, "bulk_revenue": 0, "bulk_cost": 0,
 	"order_qty": 0, "order_revenue": 0, "order_cost": 0, "ad_cash": 0, "ad_source": 0
@@ -36,6 +38,8 @@ var s := {
 	"mastery_day": 0, "mastery_seen": false,
 	"owned_looks": [Looks.DEFAULT], "look": Looks.DEFAULT, "look_seen": false,
 	"cashier": false, "service": {},
+	"shoes": false, "mixer": false, "hire_cashier": false, "hire_assistant": false,
+	"assistant": false, "transfer": 0.0,
 	"bulk": {}, "bulk_seen": false,
 	"order": {}, "stamps": [], "memories": [], "memory": "",
 	"book": "", "book_stamps": [], "book_profiles": [], "restocked": false,
@@ -65,7 +69,7 @@ func capacity() -> int:
 
 
 func menu_limit() -> int:
-	return 3 if s.upgraded else 2
+	return B.RECIPES.size()
 
 
 func menu_count() -> int:
@@ -77,11 +81,24 @@ func price(recipe: String = "loaf") -> int:
 
 
 func profit() -> int:
-	return s.daily.revenue + s.daily.labor - s.daily.cost - s.daily.expenses - s.daily.wages - s.daily.promotion
+	return (s.daily.revenue + s.daily.labor + s.daily.rebates - s.daily.cost
+		- s.daily.waste_cost - s.daily.expenses - s.daily.wages - s.daily.promotion)
+
+
+static func payroll(d: Dictionary) -> int:
+	return (B.WAGE if d.cashier else 0) + (B.ASSISTANT_WAGE if d.assistant else 0)
+
+
+static func _daily_assortment(d: Dictionary) -> void:
+	d.menu = {"loaf":true, "simit":d.unlocked, "pogaca":d.pastry_unlocked}
+
+
+func _travel(dest: String, carry: bool) -> float:
+	return Production.travel(s.player, dest, carry) / (1.25 if s.shoes else 1.0)
 
 
 func opening_cost() -> int:
-	return (B.WAGE if s.cashier else 0) + (B.PROMOTION if s.busy_day else 0)
+	return payroll(s) + (B.PROMOTION if s.busy_day else 0)
 
 
 static func _normal_total(record: Dictionary) -> int:
@@ -209,12 +226,12 @@ func can_rescue() -> bool:
 		return false
 	if not s.bench.is_empty() or not s.oven.is_empty() or s.shelf.loaf + s.shelf.simit > 0:
 		return false
-	# Any normal shelf stock can be sold by selecting the right menu.
+	# Any stocked regular recipe is part of the daily mix.
 	if s.pastry_unlocked and s.shelf.pogaca > 0:
 		return false
 	if bulk_pending() and s.shelf.pogaca >= s.bulk.qty:
 		return false
-	# A recipe that is temporarily off the menu is still available to bake.
+	# Check ingredient shortfalls before offering emergency work.
 	return (price("loaf") > s.cash and (not s.unlocked or price("simit") > s.cash)
 		and (not s.pastry_unlocked or price("pogaca") > s.cash))
 
@@ -303,6 +320,17 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 		return "" if s.rescue else "no_rescue"
 	if s.rescue and action not in ["prepare", "bake", "shelve"]:
 		return "rescue_active"
+	if action in B.INVESTMENTS:
+		var spec: Dictionary = B.INVESTMENTS[action]
+		if s[action]: return "owned"
+		if normal_sales() < spec.sales: return "locked"
+		if s.phase != "prep": return "not_prep"
+		if action == "hire_assistant" and not s.hire_cashier: return "need_cashier"
+		if action == "mixer" and not s.bench.is_empty(): return "bench_full"
+		return "money" if s.cash < spec.cost else ""
+	if action in ["assistant_on", "assistant_off"]:
+		if s.phase != "prep": return "not_prep"
+		return "" if s.hire_assistant else "locked"
 	if action == "upgrade_oven":
 		if s.oven_upgraded:
 			return "oven_owned"
@@ -337,19 +365,11 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 	if action in ["cashier", "manual"]:
 		if s.phase != "prep":
 			return "not_prep"
-		if not cashier_unlocked():
-			return "locked"
+		if not s.hire_cashier:
+			return "need_cashier"
 		return "wages" if action == "cashier" and s.cash < B.WAGE else ""
-	if action in ["buy", "prepare", "toggle"] and recipe == "simit" and not s.unlocked:
+	if action in ["buy", "wholesale", "prepare", "toggle"] and recipe == "simit" and not s.unlocked:
 		return "locked"
-	if action == "toggle":
-		if s.phase != "prep":
-			return "not_prep"
-		if s.menu[recipe] and menu_count() == 1:
-			return "last_recipe"
-		if not s.menu[recipe] and menu_count() >= menu_limit():
-			return "menu_full"
-		return ""
 	if action == "open" and s.phase == "prep" and s.menu.pogaca and bulk_pending():
 		return "bulk_conflict"
 	if action == "open" and s.phase == "prep" and order_pending():
@@ -374,6 +394,7 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 			if s.bench.left > 0.0:
 				return "preparing"
 		"shelve":
+			if s.transfer > 0: return "assisting"
 			if s.oven.is_empty():
 				return "no_tray"
 			if s.oven.left > 0.0:
@@ -382,6 +403,8 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 				return "shelf_full"
 		"sell":
 			return Customers.sale_reason(s)
+		"wholesale":
+			if s.cash < B.WHOLESALE * B.recipe(recipe).cost - B.REBATE: return "money"
 		"buy":
 			if price(recipe) == 0:
 				return "enough"
@@ -393,7 +416,7 @@ func reason(action: String, recipe: String = "loaf", offer_day := 0, stage := -1
 			if s.day == 1:
 				return "first_day"
 			if s.cash < opening_cost():
-				return "opening_money" if s.busy_day else "wages"
+				return "opening_money"
 			for key in B.RECIPES:
 				if s.menu[key] and s.shelf[key] > 0:
 					return ""
@@ -475,7 +498,7 @@ func act(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -
 				s.profile = "balanced"
 			else:
 				s.profile = Customers.next_profile(s)
-			s.cashier = false
+			_daily_assortment(s)
 			s.bulk = offer(s.day) if bulk_unlocked() else {}
 		"accept_bulk":
 			s.bulk.status = "accepted"
@@ -506,8 +529,15 @@ func act(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -
 			_notices.append("oven_upgraded")
 		"open":
 			_open()
-		"toggle":
-			s.menu[recipe] = not s.menu[recipe]
+		"shoes", "mixer", "hire_cashier", "hire_assistant":
+			var cost: int = B.INVESTMENTS[action].cost
+			s.cash -= cost
+			s.daily.investment += cost
+			s[action] = true
+			if action == "hire_cashier": s.cashier = true
+			if action == "hire_assistant": s.assistant = true
+		"assistant_on", "assistant_off":
+			s.assistant = action == "assistant_on"
 		"rescue":
 			s.rescue = true
 		"cancel_rescue":
@@ -523,6 +553,9 @@ func act(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -
 				"prepare":
 					Production.portion(s, recipe)
 					s.tutorial = maxi(s.tutorial, 1)
+				"wholesale":
+					Production.wholesale(s, recipe)
+					action = "buy"
 				"buy":
 					Production.restock(s, recipe)
 				"upgrade":
@@ -536,7 +569,7 @@ func act(action: String, recipe: String = "loaf", offer_day := 0, stage := -1) -
 				"shelve":
 					recipe = s.oven.recipe
 			var destination: String = STATIONS[action]
-			_job(action, recipe, "walk", destination, Production.travel(s.player, destination, false))
+			_job(action, recipe, "walk", destination, _travel(destination, false))
 			if s.job.left == 0.0:
 				_finish_stage()
 	_publish()
@@ -559,10 +592,13 @@ func _finish_stage() -> void:
 	if task.stage == "walk":
 		if task.action in ["bake", "shelve"]:
 			var dest := "oven" if task.action == "bake" else "shelf"
-			_job(task.action, task.recipe, "carry", dest, Production.travel(s.player, dest, true))
+			_job(task.action, task.recipe, "carry", dest, _travel(dest, true))
 		else:
 			var duration: float = s.bench.left if task.action == "prepare" else B.WORK[task.action]
 			_job(task.action, task.recipe, "work", s.player, duration)
+		return
+	if task.action == "buy" and task.stage == "work":
+		_job("buy", task.recipe, "carry", "bench", _travel("bench", true))
 		return
 	match task.action:
 		"prepare":
@@ -619,12 +655,28 @@ func _open() -> void:
 	s.plan = Customers.preview(s)
 	s.interval = Customers.interval(s)
 	s.cash -= opening_cost()
-	s.daily.wages = B.WAGE if s.cashier else 0
+	s.daily.wages = payroll(s)
 	s.daily.promotion = B.PROMOTION if s.busy_day else 0
 	s.phase = "open"
 	Customers.admit(s)
 	Customers.start_service(s)
 	_notices.append("opened")
+
+
+func _discard_ready_goods() -> void:
+	# A tray in transit still belongs to its oven until it is placed.
+	for key in B.RECIPES:
+		var qty: int = s.shelf[key]
+		s.shelf[key] = 0
+		if s.oven.get("recipe") == key and s.oven.left <= 0 and not s.oven.rescue:
+			qty += B.BATCH
+			s.oven = {}
+			if s.job.get("action") == "shelve":
+				s.job = {}
+				s.player = "shelf"
+		s.daily.waste += qty
+		s.daily.waste_cost += qty * int(B.RECIPES[key].cost / B.BATCH)
+	s.transfer = 0.0
 
 
 func _close() -> void:
@@ -639,6 +691,7 @@ func _close() -> void:
 		s.player = "counter"
 		s.job = {}
 	s.queue.clear()
+	_discard_ready_goods()
 	s.phase = "report"
 	if order_pending():
 		if not _awaiting_delivery() and normal_complete():
@@ -695,12 +748,16 @@ func _publish() -> void:
 # transaction, count time twice, or consume production time after closing.
 func step(dt: float) -> void:
 	while dt > 0.0 and s.phase != "report":
-		var running: bool = s.phase == "open" and not s.rescue
+		var running: bool = s.phase == "open"
+		if (running and s.assistant and not s.rescue and s.transfer <= 0
+				and s.oven.get("left", 1.0) <= 0 and s.job.get("action") != "shelve"
+				and shelf_count() + B.BATCH <= capacity()):
+			s.transfer = B.TRANSFER
 		var heating: bool = s.oven.get("left", 0.0) > 0.0
 		var busy: bool = not s.job.is_empty()
 		if not (running or heating or busy):
 			return
-		var tick := dt
+		var tick := minf(dt, s.transfer) if s.transfer > 0 else dt
 		if busy:
 			tick = minf(tick, s.job.left)
 		if heating:
@@ -720,6 +777,12 @@ func step(dt: float) -> void:
 				_notices.append("left")
 		dt -= tick
 		var boundary := false
+		if s.transfer > 0:
+			s.transfer -= tick
+			if s.transfer <= 0:
+				_notices.append(Production.unload_oven(s))
+				s.restocked = not normal_complete()
+				boundary = true
 		if heating:
 			s.oven.left -= tick
 			if s.oven.left <= 0.0:
@@ -832,6 +895,23 @@ func restore(data: Variant, version := VERSION) -> bool:
 		copy.merge({"profile": "", "plan": [], "cashier": false, "service": {},
 			"profile_seen": false, "cashier_seen": false}, true)
 		copy.daily.wages = 0
+	if version < 10:
+		if not copy.get("daily") is Dictionary or not copy.get("sold") is Dictionary: return false
+		if not _counts(copy.sold, B.RECIPES.keys()) or not copy.get("cashier") is bool: return false
+		copy.daily.merge(NEW_COSTS, true)
+		copy.merge({"shoes":false, "mixer":false, "hire_cashier":copy.cashier,
+			"hire_assistant":false, "assistant":false, "transfer":0.0}, true)
+		# Do not reprice a running shift or throw away products from a past report.
+		if copy.sold.loaf >= B.UNLOCK: copy.unlocked = true
+		if copy.get("phase") == "prep":
+			if not copy.get("bulk") is Dictionary or not _counts(copy, ["day"]): return false
+			if _normal_total(copy.sold) >= B.BULK_UNLOCK and copy.bulk.is_empty():
+				copy.bulk = offer(copy.day)
+			if _normal_total(copy.sold) >= B.PASTRY_UNLOCK and not copy.get("pastry_unlocked"):
+				copy.pastry_unlocked = true
+				copy.profile = "balanced"
+			if not copy.get("unlocked") is bool or not copy.get("pastry_unlocked") is bool: return false
+			_daily_assortment(copy)
 	if not _valid(copy, version == 1):
 		return false
 	if version < 8 and copy.phase == "report":
@@ -933,7 +1013,7 @@ func _valid(d: Dictionary, legacy: bool) -> bool:
 		if not d.menu.get(key) is bool:
 			return false
 	var selected: int = d.menu.values().count(true)
-	if selected < 1 or selected > (3 if d.upgraded else 2) or d.menu.size() != B.RECIPES.size():
+	if selected < 1 or selected > B.RECIPES.size() or d.menu.size() != B.RECIPES.size():
 		return false
 	if (d.menu.simit and not d.unlocked) or (d.menu.pogaca and not d.pastry_unlocked):
 		return false
@@ -990,11 +1070,22 @@ func _valid(d: Dictionary, legacy: bool) -> bool:
 		return false
 	if not d.order.is_empty() and not _counts(d.order, ["day", "stage"]):
 		return false
+	if d.phase != "report" and (d.daily.waste or d.daily.waste_cost): return false
+	if d.daily.waste > B.NEW_CAPACITY + B.BATCH: return false
+	if d.daily.waste_cost < d.daily.waste * 3 or d.daily.waste_cost > d.daily.waste * 5: return false
+	if d.daily.rebates % B.REBATE or d.daily.rebates > d.daily.purchases: return false
 	if not _valid_store(d) or not N.valid(d):
 		return false
-	if d.cashier and sales < B.CASHIER_UNLOCK:
-		return false
-	if d.daily.wages != (B.WAGE if d.cashier and d.phase != "prep" else 0):
+	for key in B.INVESTMENTS:
+		if not d[key] is bool or (d[key] and sales < B.INVESTMENTS[key].sales): return false
+	if d.cashier and not d.hire_cashier: return false
+	if not d.assistant is bool or (d.assistant and not d.hire_assistant): return false
+	if d.hire_assistant and not d.hire_cashier: return false
+	if not _timer(d, "transfer") or d.transfer > B.TRANSFER: return false
+	if d.transfer > 0 and (not d.assistant or d.phase != "open" or d.rescue
+			or d.oven.get("left") != 0 or d.job.get("action") == "shelve"
+			or _normal_total(d.shelf) + B.BATCH > (B.NEW_CAPACITY if d.upgraded else B.BASE_CAPACITY)): return false
+	if d.daily.wages != (payroll(d) if d.phase != "prep" else 0):
 		return false
 	if d.daily.promotion != (B.PROMOTION if d.busy_day and d.phase != "prep" else 0):
 		return false

@@ -5,9 +5,10 @@ const Icon = preload("res://scripts/icon.gd")
 static func text(h, label: String, strong := false, parent = null):
 	(h.body if parent == null else parent).add_child(h.txt(label,22 if strong else 20,h.TEAL if strong else h.SOFT,true,strong))
 
-static func tile(h,title: String,info: String,icon := "goal"):
+static func tile(h,title: String,info: String,icon := "goal",parent = null):
 	var panel = h.panel(h.PALE,18,16,11)
-	h.body.add_child(panel)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(h.body if parent == null else parent).add_child(panel)
 	var box = h.vbox(6)
 	panel.add_child(box)
 	var row = h.hbox(10)
@@ -53,26 +54,37 @@ static func market(h):
 	var s: Dictionary = h.sim.s
 	if c.bridge == null:
 		text(h,w.t("Bu platformda satın alma ve reklam hizmetleri desteklenmiyor. Ücretsiz görevleri oynayabilirsin.","Purchases and ads aren’t supported on this platform. Free orders are available."))
-	var pack = tile(h,w.name_of("district"),w.t("3 ücretsiz görev. Kalıcı paketle 12 ek görev ve 3 hatıra kazanma fırsatı. Tarif, raf, Yoğun gün ve banner kaldırma dahil değil.","3 free orders. The permanent pack adds 12 orders and 3 keepsakes to earn. Recipes, shelf upgrades, Busy day and banner removal are separate."))
-	pack.add_child(h.button(w.t("Aç","Open") if c.owned("neighborhood_orders") else w.t("Görevleri incele  ·  3 ücretsiz","Explore orders  ·  3 free"),h.visit.bind("district"),"main","district"))
-	price(h,pack,"neighborhood_orders")
-	var banner = tile(h,w.t("Banner Reklamlarını Kaldır","Remove Banner Ads"),w.t("Bannerları kalıcı olarak kaldırır. Ödüllü reklamlar isteğe bağlı kalır.","Permanently removes banners. Rewarded ads stay optional."),"sun")
-	price(h,banner,"remove_banners")
 	var offer: Dictionary = s.reward_offer
-	var info: String = w.t("Normal satış yaptığın bir günü kapat. Satış başına 1, en çok 24 oyun parası. Bir seferde tek teklif.","Close a day with regular sales. Earn 1 coin per sale, up to 24. One offer at a time.")
-	if not offer.is_empty():
-		info = w.t("%d. gün  ·  +%d oyun parası. İzlemezsen teklifin bekler.","Day %d  ·  +%d coins. Your offer stays available if you skip it.") % [offer.day,offer.amount]
-	var reward = tile(h,w.t("İsteğe bağlı ödül","Optional reward"),info,"coin")
 	if not offer.is_empty() and c.bridge != null:
+		var row = h.hbox()
+		h.body.add_child(row)
+		var info = h.txt(w.t("%d. günün ödülü  ·  +%d para","Day %d bonus  ·  +%d coins") % [offer.day,offer.amount],22,h.TEAL,true)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
 		if c.ads_allowed:
-			service(h,reward,"reward",w.t("Reklam izle  ·  +%d","Watch ad  ·  +%d") % offer.amount,"","main")
+			service(h,row,"reward",w.t("Reklam izle  ·  +%d","Watch ad  ·  +%d") % offer.amount,"","main")
 		else:
-			text(h,w.t("Reklam şu an hazır değil.","Ads aren’t available right now."),false,reward)
+			text(h,w.t("Reklam hazır değil. Ödül teklifin korunuyor.","Ad unavailable. Your offer is saved."),false,row)
+	elif c.bridge != null:
+		text(h,w.t("2. günden itibaren satış yaptığın günlerin sonunda isteğe bağlı reklam ödülü alabilirsin. Satış başına 1, en çok 24 para.","From day 2, close a day with sales to unlock an optional ad reward. Earn 1 coin per sale, up to 24."))
+	var products = h.hbox(12) if h.area.size.x >= 840 else h.vbox(12)
+	products.name = "Products"
+	h.body.add_child(products)
+	var pack = tile(h,w.name_of("district"),w.t("3 ücretsiz görev. Kalıcı paketle 12 ek görev ve 3 hatıra kazanma fırsatı. Banner kaldırma ayrı satılır.","3 free orders. Add 12 orders and 3 keepsakes to earn permanently. Banner removal sold separately."),"goal",products)
+	price(h,pack,"neighborhood_orders")
+	pack.add_child(h.button(w.t("Görevlere git","See orders"),h.visit.bind("district"),"soft","district"))
+	var banner = tile(h,w.t("Banner Reklamlarını Kaldır","Remove Banner Ads"),w.t("Mağaza ve gün sonu bannerlarını kalıcı olarak kaldırır. Ödüllü reklamlar isteğe bağlı kalır.","Permanently removes store and report banners. Rewarded ads remain optional."),"sun",products)
+	price(h,banner,"remove_banners")
+	if c.bridge != null and not c.owned("remove_banners"):
+		if s.day < 2: text(h,w.t("Bannerlar 2. günden itibaren görünür.","Banners start on day 2."),false,banner)
+		elif not c.ads_allowed: text(h,w.t("Reklam hizmeti henüz hazır değil.","Ad service not ready."),false,banner)
+		elif c.banner_state == "failed": text(h,w.t("Banner yüklenemedi. Daha sonra tekrar dene.","Banner unavailable. Try again later."),false,banner)
+		elif c.banner_state == "size": text(h,w.t("Banner için yeterli alan yok.","Not enough space for a banner."),false,banner)
 	if c.bridge != null:
 		service(h,h.body,"restore",w.t("Satın alımları geri yükle","Restore purchases"))
 		if not c.querying and c.prices.size() < 2:
 			service(h,h.body,"products",w.t("Ürünleri tekrar yükle","Reload products"))
-		if c.needs_privacy: service(h,h.body,"privacy",w.t("Gizlilik tercihleri","Privacy options"))
+		if s.day >= 2 and c.needs_privacy: service(h,h.body,"privacy",w.t("Gizlilik tercihleri","Privacy options"))
 	if c.status != "": text(h,state(w,c.status),true,h.footer)
 	text(h,w.t("Güncel kasa  ·  %d","Current cash  ·  %d") % s.cash,true,h.footer)
 
@@ -94,7 +106,7 @@ static func district(h):
 	h.body.add_child(row)
 	for key in ["F","S","W","G"]:
 		row.add_child(h.button(chapter_name(w,key),change_chapter.bind(h,key),"main" if h.chapter == key else "soft","chapter_"+key))
-	text(h,w.t("90 normal satıştan sonra hazırlıkta seç. Günde tek dış iş alabilirsin. İptal edersen yenisini yarın seçebilirsin.","Choose during prep after 90 regular sales. One outside job a day. After cancellation, choose again tomorrow."))
+	text(h,w.t("12 satıştan sonraki hazırlıkta bir iş seç. Günde bir mahalle veya kafe siparişi alabilirsin.","Choose one job during prep after 12 sales. Take one neighborhood or café order per day."))
 	if h.chapter != "F":
 		text(h,w.t("Paket  ·  Final hatırası  ·  ","Pack  ·  Final keepsake  ·  ")+N.MEMORIES[h.chapter][w.lang],true)
 	for key in N.ORDERS:
@@ -105,7 +117,11 @@ static func district(h):
 		var previous := N.previous(key)
 		if previous != "" and previous not in s.stamps: label += w.t("    ·  Önce ","    ·  First ")+previous
 		h.body.add_child(h.button(label,h.visit.bind("task",key),"soft",key))
-	h.footer.add_child(h.button(w.name_of("memories")+"  ·  %d / 3" % s.memories.size(),h.visit.bind("memories"),"main","memories"))
+	var extras = h.hbox(8)
+	h.footer.add_child(extras)
+	extras.add_child(h.button(w.name_of("memories")+"  ·  %d / 3" % s.memories.size(),h.visit.bind("memories"),"soft","memories"))
+	if s.busy_unlocked: extras.add_child(h.button(w.name_of("mastery"),h.visit.bind("mastery"),"soft","mastery"))
+	if s.mastery_day: extras.add_child(h.button(w.name_of("notebook"),h.visit.bind("notebook"),"soft","notebook"))
 
 static func stage_text(w,stage: Dictionary) -> String:
 	var items := PackedStringArray()
@@ -148,7 +164,7 @@ static func task(h):
 		return
 	var title: String = key+"   ·   "+data[w.lang]
 	if today: title += "   ·   "+order_state(w,s.order)
-	var notes: Array = [w.t("90 normal satış ve kafe erişimi","90 regular sales and café access")]
+	var notes: Array = [w.t("12 normal satış","12 regular sales")]
 	if key[0] != "F": notes.append(w.t("Kalıcı paket","Permanent pack"))
 	if N.previous(key) != "": notes.append(w.t("Önce ","First ")+N.previous(key))
 	if key[0] in ["W","G"]: notes.append(w.t("Normal poğaça satışı","Regular poğaça sales"))
@@ -178,6 +194,8 @@ static func task(h):
 		h.footer.add_child(h.button(w.t("Sıradaki teslimatı yap","Deliver next stage") if active else w.t("Bugün için kabul et","Accept for today"),perform.bind(h,command,key,s.day,at),"main",command))
 	elif not today or active:
 		text(h,w.reason(why),true,h.footer)
+		if why == "not_owned":
+			h.footer.add_child(h.button(w.name_of("market"),h.visit.bind("market"),"soft","market"))
 
 static func select(h,action: String,id: String):
 	if not h.sim.act(action,id): return

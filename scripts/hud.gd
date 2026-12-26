@@ -44,6 +44,11 @@ var wallet
 var cash
 var pause_btn
 var speed_btn: Button
+var shortcuts := {}
+var dirty := false
+var countdown: Label
+var progress: ProgressBar
+var customer_id := -1
 var menu_btn
 var goal
 var goal_text
@@ -82,6 +87,7 @@ func _ready():
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	sim = game.sim
+	sim.changed.connect(func(): dirty = true)
 	w = game.w
 	for font in [bold,heavy]:
 		font.base_font = preload("res://assets/Nunito.ttf")
@@ -143,6 +149,10 @@ func _ready():
 	add_child(speed_btn)
 	menu_btn = button("",func(): show_card("report" if sim.s.phase=="report" else "menu"),"soft")
 	add_child(menu_btn)
+	for key in ["district","business","team","market"]:
+		var shortcut := button("",open_shortcut.bind(key),"soft")
+		shortcuts[key] = shortcut
+		add_child(shortcut)
 	goal = panel(TEAL,28,19,11,5)
 	add_child(goal)
 	row = hbox(13)
@@ -279,7 +289,9 @@ func layout():
 		hit = 64
 	pause_btn.custom_minimum_size = Vector2.ONE*hit
 	speed_btn.custom_minimum_size = Vector2.ONE*hit
-	menu_btn.custom_minimum_size.y = hit
+	for item in [menu_btn] + shortcuts.values():
+		item.custom_minimum_size = Vector2(128,hit)
+		item.add_theme_font_size_override("font_size",20)
 	if modal != "": show_card(modal)
 	_position()
 
@@ -299,6 +311,13 @@ func _position():
 	wallet.position = Vector2(controls_left-wallet.size.x-14,pause_btn.position.y+(hit-wallet.size.y)*0.5)
 	menu_btn.reset_size()
 	menu_btn.position = day_chip.position + Vector2(0,day_chip.size.y+14)
+	for id in shortcuts:
+		var item: Button = shortcuts[id]
+		item.reset_size()
+		if id in ["district","business"]:
+			item.position = menu_btn.position + Vector2(0,(1 if id=="district" else 2)*(hit+10))
+		else:
+			item.position = Vector2(area.end.x-margin.x-item.size.x,pause_btn.position.y+(1 if id=="team" else 2)*(hit+10))
 	goal.reset_size()
 	goal.position = Vector2(area.position.x+22,area.end.y-goal.size.y-19)
 	message.reset_size()
@@ -316,6 +335,14 @@ func _position():
 				at.x += maxf(41,pin.get_combined_minimum_size().x*0.5)
 		pin.reset_size()
 		pin.position = (at-Vector2(pin.size.x*0.5, pin.size.y)).round()
+		# Keep the label tap targets clear of the side rails on 4:3 tablets.
+		for shortcut in shortcuts.values():
+			var boundary: Rect2 = shortcut.get_rect().grow(10)
+			if not shortcut.visible or not boundary.intersects(pin.get_rect()): continue
+			if boundary.get_center().x < area.get_center().x:
+				pin.position.x = boundary.end.x
+			else:
+				pin.position.x = boundary.position.x - pin.size.x
 		if key == "oven" and oven_bar.visible:
 			oven_bar.size = Vector2(pin.size.x-16,7)
 			oven_bar.position = pin.position + Vector2(8,pin.size.y-2)
@@ -341,25 +368,25 @@ func _introduce(s: Dictionary, dt: float):
 	intro_left -= dt
 	if intro_left <= 0:
 		if s.phase == "prep" and s.busy_unlocked and not s.busy_seen:
-			intro = w.t("Yoğun gün açıldı! Günün menüsünden seçebilirsin.", "Busy day unlocked! Choose it in today's menu.")
+			intro = w.t("Yoğun gün açıldı! Tarifler ekranında seçebilirsin.", "Busy day unlocked! Choose it in Recipes.")
 			s.busy_seen = true
 		elif s.phase == "prep" and s.busy_unlocked and not s.look_seen:
-			intro = w.t("Dükkânına yeni bir görünüm verebilirsin.\nDuraklatma menüsünden incele.", "Give your bakery a new look.\nExplore shop appearances in the pause menu.")
+			intro = w.t("Dükkânına yeni bir görünüm verebilirsin.\nİşletme ekranından incele.", "Give your bakery a new look.\nSee new looks in Bakery.")
 			s.look_seen = true
 		elif s.phase == "prep" and s.busy_unlocked and not s.mastery_seen and s.mastery_day == 0:
-			intro = w.t("Ustalık hedefin açıldı.\nDuraklatma menüsünden inceleyebilirsin.", "Mastery goal unlocked.\nView it in the pause menu.")
+			intro = w.t("Ustalık hedefin açıldı.\nGörevler ekranında ilerlemeni takip et.", "Mastery goal unlocked.\nTrack it in Orders.")
 			s.mastery_seen = true
 		elif s.phase == "prep" and s.pastry_unlocked and not s.pastry_seen:
-			intro = w.t("Artık poğaçayı günün menüsüne ekleyebilirsin!", "You can now add poğaça to today's menu!")
+			intro = w.t("Müşterilerin artık poğaça da isteyecek!", "Customers now order poğaça too!")
 			s.pastry_seen = true
 		elif s.phase == "prep" and not s.bulk.is_empty() and not s.bulk_seen:
-			intro = w.t("Poğaça açıldı! Kasada kafenin teklifine göz at.", "Poğaça unlocked! Check the café offer at checkout.")
+			intro = w.t("Görevler açıldı! İlk Komşu seni bekliyor.", "Orders unlocked! Try First Neighbor.")
 			s.bulk_seen = true
 		elif s.phase == "prep" and s.profile != "" and not s.profile_seen:
-			intro = w.t("Talep her gün değişir. Günün menüsüne göz at.", "Demand changes daily. Check today's menu.")
+			intro = w.t("Talep her gün değişir. Tariflere göz at.", "Demand changes daily. Check Recipes.")
 			s.profile_seen = true
 		elif sim.cashier_unlocked() and not s.cashier_seen:
-			intro = w.t("Kasiyer açıldı! Hazırlıkta kasadan seçebilirsin.", "Cashier unlocked! Choose one at checkout during prep.")
+			intro = w.t("Ekip ekranından kasiyer alabilirsin.", "Hire a cashier in Staff during prep.")
 			s.cashier_seen = true
 		elif sim.oven_unlocked() and not s.oven_seen and not s.oven_upgraded and flash<=0:
 			# Keep the current production hint and let earlier notices finish.
@@ -383,6 +410,8 @@ func sync(dt: float):
 	flash -= dt
 	message.visible = flash > 0 and modal.is_empty()
 	if s.phase == "report" and not game.pause.report:
+		trail.clear()
+		details = false
 		game.pause.report = true
 		mastery_in_report = sim.mastery_just_earned
 		sim.mastery_just_earned = false
@@ -401,12 +430,21 @@ func sync(dt: float):
 	speed_btn.visible = sim.can_change_speed()
 	speed_btn.set_pressed_no_signal(sim.speed==2)
 	speed_btn.text = "2×" if sim.speed==2 else "1×"
-	menu_btn.visible = (s.unlocked and s.phase=="prep" and not s.rescue) or (s.phase=="report" and modal=="")
+	menu_btn.visible = s.phase != "report" or modal==""
+	for id in shortcuts:
+		var item: Button = shortcuts[id]
+		item.text = w.t("Görevler","Orders") if id == "district" else w.name_of(id)
+		if id == "district" and sim.order_pending(): item.text += " · " + str(s.order.id)
+		if id == "market" and not s.reward_offer.is_empty(): item.text += "  +" + str(s.reward_offer.amount)
+		item.visible = s.phase != "report" and not s.rescue
 	menu_btn.text = w.t("Gün sonu raporu","Daily report") if s.phase=="report" else w.name_of("menu")
 	var hint: Array = w.hint(sim)
 	var guide: bool = w.guiding(s)
 	var next: String = hint[0] if guide else ""
 	goal_text.text = hint[1]
+	if guide and s.phase != "report":
+		var step: int = 4 if s.phase == "open" else (3 if not s.oven.is_empty() else (2 if s.bench.get("left",1) <= 0 else 1))
+		goal_text.text = "%d/4  ·  " % step + hint[1]
 	_introduce(s,dt)
 	if s.skipped and s.sold.loaf == 0 and s.phase != "report" and s.job.is_empty() and not s.rescue and not sim.can_rescue() and hint[0] != "":
 		goal_text.text = w.t("İlk satışını yap.", "Make your first sale.")
@@ -449,6 +487,16 @@ func sync(dt: float):
 				color = Color("a8efc2")
 			pins[id].pin.add_theme_stylebox_override("panel",box(color,17,11,5,3))
 	target = next
+	if modal != "" and modal not in ["pause","welcome","help","looks","report"] and dirty:
+		redraw_card()
+	if countdown != null and is_instance_valid(countdown):
+		if modal in ["bench","oven"] and not s[modal].is_empty():
+			var left: float = s[modal].left
+			progress.value = progress.max_value - left
+			countdown.text = w.t("Kalan %s    ·    Toplam %s","%s left    ·    %s total") % [w.seconds(left),w.seconds(progress.max_value)]
+		elif modal == "counter" and not s.service.is_empty():
+			countdown.text = w.t("Kasiyer servis yapıyor  ·  ","Cashier serving  ·  ") + w.seconds(s.service.left)
+	dirty = false
 	_position()
 
 func show_message(value: String, important:=false):
@@ -484,21 +532,43 @@ func tap_world(pos: Vector2):
 		if line.intersects_ray(start,dir) != null: picked = "counter"
 	if picked != "": station(picked)
 
+func open_shortcut(id: String):
+	if modal != "" or game.pause.active(): return
+	trail.clear()
+	if id == "district":
+		chapter = sim.s.order.id[0] if sim.order_pending() else "F"
+	show_card(id)
+
+func select_recipe(key: String):
+	if modal != "menu": return
+	recipe = key
+	show_card("bench")
+
+func begin_guide():
+	if modal != "welcome": return
+	station("bench")
+
 func station(id: String):
 	var s: Dictionary = sim.s
 	if id == "bench": sim.act("select")
 	recipe = "loaf"
 	if s.unlocked and not s.rescue:
 		recipe = w.preferred_recipe(s)
+		if id in ["bench","store"] and s.queue.is_empty():
+			var plan: Dictionary = sim.production_plan()
+			for k in plan:
+				if plan[k].trays > 0 and plan[k].shelf + plan[k].production == 0:
+					recipe = k
+					break
 	show_card(id)
 
 func back():
 	if game.commerce.overlay: return
-	if modal in ["market","district","task","withdraw","notebook","memories"]:
-		show_card(trail.pop_back() if not trail.is_empty() else "pause")
+	if modal == "welcome":
+		commit("skip")
 		return
-	if modal in ["looks","mastery"]:
-		show_card("pause")
+	if modal in ["market","district","task","withdraw","notebook","memories","mastery","looks","team","business","help","upgrade","upgrade_oven","production_plan"] and not trail.is_empty():
+		show_card(trail.pop_back())
 		return
 	if modal in ["production_plan","upgrade"]:
 		show_card("shelf")
@@ -519,9 +589,7 @@ func back():
 		else:
 			hide_card()
 		return
-	if modal == "help" and game.pause.manual:
-		show_card("pause")
-	elif modal != "":
+	if modal != "":
 		hide_card()
 	else:
 		show_card("pause")
@@ -529,9 +597,11 @@ func back():
 func hide_card():
 	if game.commerce.overlay: return
 	if modal=="looks":
-		back()
-		return
-	if modal=="pause": game.pause.manual = false
+		look_preview = ""
+		game.bakery.show_look(sim.s.look)
+		goal.visible = true
+		pins.shelf.pin.visible = true
+	game.pause.manual = false
 	if modal=="report":
 		game.pause.report = sim.s.phase=="report"
 		cashier_in_report = false
@@ -547,7 +617,7 @@ func hide_card():
 		popup.queue_free()
 		popup = null
 	buttons.clear()
-	game.skip_step = true
+	if game.pause.report: game.skip_step = true
 
 func preview_look(id: String):
 	if modal!="looks" or not sim.Looks.CATALOG.has(id): return
@@ -564,7 +634,7 @@ func visit(id: String, key := ""):
 	if game.commerce.overlay or id == modal: return
 	if id == "task": mission = key
 	if id == "district": chapter = "F" if key == "" else key
-	trail.append(modal)
+	if modal != "": trail.append(modal)
 	show_card(id)
 
 func redraw_card():
@@ -588,8 +658,9 @@ func _fit_card(instance: int, margins: int):
 	scroll.custom_minimum_size.y = minf(max_h,body.get_combined_minimum_size().y+4)
 
 func show_card(id: String):
-	if id == "market" and sim.s.day < 2: return
-	game.commerce.enter(id)
+	if id == "":
+		hide_card()
+		return
 	if id=="mastery" and not sim.s.busy_unlocked: return
 	if id=="looks":
 		if not sim.s.busy_unlocked or sim.s.phase!="prep": return
@@ -598,6 +669,11 @@ func show_card(id: String):
 	elif modal=="looks":
 		look_preview = ""
 		game.bakery.show_look(sim.s.look)
+	dirty = false
+	countdown = null
+	progress = null
+	customer_id = -1
+	game.commerce.enter(id)
 	if id == "menu" and modal != "menu":
 		from_counter = modal == "counter"
 	if is_instance_valid(popup):
@@ -609,7 +685,7 @@ func show_card(id: String):
 	# These two labels sit behind the bottom edge of the preview.
 	goal.visible = id!="looks"
 	pins.shelf.pin.visible = id!="looks"
-	if id == "pause": game.pause.manual = true
+	game.pause.manual = id == "pause"
 	game.pause.panel = id not in ["pause","report"]
 	message.hide()
 	popup = ColorRect.new()
@@ -632,9 +708,10 @@ func show_card(id: String):
 	var bg := panel(LIGHT,32,25,padding,9)
 	bg.mouse_filter = MOUSE_FILTER_STOP
 	var width := 552
-	if id in ["market","district","task","withdraw","notebook","memories"]: width = 792
+	if id in ["market","district","task","withdraw","notebook","memories","team","business","menu","store"]:
+		width = int(minf(area.size.x-36,1152 if id=="market" else 954))
+	if id in ["bench","counter","welcome"]: width = 712
 	if id == "report" and sim.s.day >= 2: width = 644
-	if id == "menu" and sim.s.busy_unlocked: width = 888
 	if id in ["production_plan","mastery"] or (id=="pause" and sim.s.busy_unlocked): width = 632
 	bg.custom_minimum_size.x = minf(width,area.size.x-36)
 	center.add_child(bg)
@@ -645,7 +722,7 @@ func show_card(id: String):
 	if id in MARKS: header.add_child(Icon.new(id,50))
 	if id == "production_plan": header.add_child(Icon.new("shelf",50))
 	if id == "upgrade_oven": header.add_child(Icon.new("oven",50))
-	if id in ["report","market"]: header.add_child(Icon.new("sun",45))
+	if id in ["report","market","welcome"]: header.add_child(Icon.new("sun",45))
 	if id in ["district","task","notebook","memories"]: header.add_child(Icon.new("goal",44,TEAL))
 	if id == "mastery": header.add_child(Icon.new("goal",46,TEAL))
 	var title: String = w.name_of(id)
@@ -656,6 +733,9 @@ func show_card(id: String):
 	var heading := txt(title,27 if id == "bulk" else 32)
 	heading.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(heading)
+	if id in ["business","team","store"]:
+		header.add_child(Icon.new("coin",36))
+		header.add_child(txt(str(sim.s.cash),26,TEAL))
 	if id != "report":
 		var close := button("",back,"small","close")
 		close.size_flags_horizontal = SIZE_SHRINK_END
@@ -682,22 +762,17 @@ func choose(key: String):
 	recipe = key
 	show_card(modal)
 
-func toggle_recipe(key: String):
-	recipe = key
-	commit("toggle")
-
-func commit(action: String, offer_day := 0):
+func commit(action: String, offer_day := 0, displayed_customer := -1):
+	if action == "sell" and (modal != "counter" or sim.s.queue.is_empty() or displayed_customer != sim.s.queue[0].id): return
 	if action == "upgrade_oven" and modal != "upgrade_oven": return
 	if offer_day and (offer_day != sim.s.day or modal not in ["bulk","cancel_bulk"]): return
 	if not sim.act(action,recipe,offer_day):
 		game.sounds.play("error")
 		show_card(modal)
 		return
-	if action in ["toggle","normal_day","busy_day"]:
-		show_card("menu")
-	elif action in ["cashier","manual"]:
-		show_card("counter")
-	elif action == "skip":
+	if action in ["normal_day","busy_day","cashier","manual","assistant_on","assistant_off"] or action in B.INVESTMENTS:
+		redraw_card()
+	elif action == "skip" and modal == "pause":
 		show_card("pause")
 	else:
 		hide_card()

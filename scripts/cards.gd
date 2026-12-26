@@ -1,5 +1,5 @@
 extends RefCounted
-## The HUD owns a single card. The simulation decides whether its action is legal.
+## The HUD owns a single live card. The simulation decides whether its action is legal.
 const B = preload("res://scripts/balance.gd")
 const Looks = preload("res://scripts/looks.gd")
 const Icon = preload("res://scripts/icon.gd")
@@ -8,6 +8,8 @@ const Market = preload("res://scripts/market_cards.gd")
 static func build(h):
 	match h.modal:
 		"pause": _pause(h)
+		"welcome": _welcome(h)
+		"business","team": _business(h)
 		"market": Market.market(h)
 		"district": Market.district(h)
 		"task","withdraw": Market.task(h)
@@ -38,9 +40,9 @@ static func _action(h,action: String,label: String):
 	var reason: String = h.sim.reason(action,h.recipe)
 	if reason != "":
 		h.footer.add_child(h.txt(h.w.reason(reason),20,h.RUST,true))
-		if reason in ["materials","money","out_of_stock","shelf_full"]:
-			h.game.sounds.play("error")
-	var b: Button = h.button(label,h.commit.bind(action),"main",action)
+		if reason == "materials" and h.modal == "bench":
+			h.footer.add_child(h.button(h.w.t("Tedarikçiye git","Visit supplier"),h.show_card.bind("store"),"soft","supplier"))
+	var b: Button = h.button(label,h.commit.bind(action,0,h.customer_id),"main",action)
 	b.disabled = reason != ""
 	h.footer.add_child(b)
 
@@ -62,13 +64,16 @@ static func _tray(h,key: String,subtitle: String):
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(column)
 	column.add_child(h.txt(h.w.quantity(key,B.BATCH),27))
-	column.add_child(h.txt(subtitle,19,h.SOFT,true,false))
+	var note = h.txt(subtitle,19,h.SOFT,true,false)
+	column.add_child(note)
+	return note
 
 static func _production_status(h, batch: Dictionary, total: float, reason: String):
 	var w = h.w
 	var timing: String = w.t("Kalan %s    ·    Toplam %s","%s left    ·    %s total") % [w.seconds(batch.left),w.seconds(total)]
-	_tray(h,batch.recipe,timing)
+	h.countdown = _tray(h,batch.recipe,timing)
 	var progress := h.bake_bar(14) as ProgressBar
+	h.progress = progress
 	progress.max_value = total
 	progress.value = total - batch.left
 	h.body.add_child(progress)
@@ -82,11 +87,15 @@ static func _station(h):
 	var r: Dictionary = B.recipe(key)
 	match h.modal:
 		"bench":
+			if not s.bench.is_empty() and s.bench.left <= 0:
+				_tray(h,s.bench.recipe,w.t("Hamur hazır","Dough is ready"))
+				_action(h,"bake",w.t("Fırına ver","Load the oven"))
+				return
 			if s.bench.get("left",0.0) > 0.0:
-				_production_status(h,s.bench,B.recipe(s.bench.recipe).prep,"preparing")
+				_production_status(h,s.bench,B.prep_time(s.bench.recipe,s.mixer),"preparing")
 				return
 			_recipes(h)
-			_tray(h,key,w.seconds(r.prep)+w.t(" hazırlık    ·    "," prep    ·    ")+w.seconds(B.bake_time(key,s.oven_upgraded))+w.t(" pişirme"," baking"))
+			_tray(h,key,w.seconds(B.prep_time(key,s.mixer))+w.t(" hazırlık    ·    "," prep    ·    ")+w.seconds(B.bake_time(key,s.oven_upgraded))+w.t(" pişirme"," baking"))
 			if s.rescue:
 				_text(h,w.t("Malzemeler müşteriden. Normal stok değişmez.","Ingredients supplied by the customer. Your stock stays intact."))
 			else:
@@ -103,7 +112,7 @@ static func _station(h):
 				elif s.sold.loaf > 0:
 					_line(h,w.t("Birim satış fiyatı","Sale price per item"),r.price)
 					if not s.unlocked: _text(h,w.progress(s),h.SOFT,19)
-				if s.unlocked and not s.menu[key] and (key!="pogaca" or s.pastry_unlocked): _text(h,w.t("Bugünkü menüde yok.","Off today's menu."),h.RUST)
+				if s.unlocked and not s.menu[key] and (key!="pogaca" or s.pastry_unlocked): _text(h,w.t("Normal siparişleri yarın başlar.","Regular orders start tomorrow."),h.RUST)
 			_action(h,"prepare",w.t("%s hazırla","Prepare %s") % w.quantity(key,B.BATCH))
 		"oven":
 			if not s.oven.is_empty():
@@ -157,7 +166,10 @@ static func _station(h):
 					var shift: String = w.t("Açık kalma süresi","Shift length")
 					if s.busy_day: shift = w.t("Yoğun gün · Tanıtım %d","Busy day · Promotion %d") % B.PROMOTION
 					_line(h,shift,w.clock(B.SHIFT),s.busy_day)
-					if h.sim.cashier_unlocked(): _service_choice(h)
+					if s.pastry_unlocked and not s.upgraded:
+						_text(h,w.t("Küçük rafta ilk siparişler yer açar. Üçüncü tepsiyi fırında hazır tut.","Opening orders free space on a small shelf. Hold the third tray in the oven."),h.TEAL,19)
+					if h.sim.cashier_unlocked():
+						h.body.add_child(h.button(w.name_of("team") + w.t("  ·  Maaş %d","  ·  Wages %d") % h.sim.payroll(s),h.visit.bind("team"),"soft","team"))
 					if s.unlocked: _counter_links(h)
 					var cost: int = h.sim.opening_cost()
 					_action(h,"open",w.t("Dükkânı aç","Open the bakery") + (" · −%d" % cost if cost else ""))
@@ -176,22 +188,24 @@ static func _station(h):
 				if s.queue.is_empty() or s.cashier:
 					var status: String = w.last_customer_message(s)
 					if not s.service.is_empty():
-						status = w.t("Kart açıkken kasiyer servisi duraklatıldı. Kalan süre %s.", "Cashier service is paused while this card is open. %s left.") % w.seconds(s.service.left)
+						status = w.service_status(s)
 					elif s.queue.is_empty() and h.sim.order_pending() and h.sim.daily_sales() >= h.sim.demand():
 						status = w.t("Vardiya bitmeden mahalle işini tamamla.","Complete the neighborhood job before your shift ends.")
 					elif s.queue.is_empty() and status.is_empty():
-						status = w.t("Sıradaki müşterinin gelmesi için kartı kapat.", "Close this card to let the next customer arrive.")
+						status = w.t("Sıradaki müşteri bekleniyor.", "Waiting for the next customer.")
 					elif status.is_empty():
 						status = w.service_status(s)
-					_text(h,status,h.TEAL,21)
+					h.countdown = h.txt(status,21,h.TEAL,true,false)
+					h.body.add_child(h.countdown)
 					h.footer.add_child(h.button(w.t("Oyuna dön","Back to game"),h.hide_card,"main","done"))
 				else:
+					h.customer_id = s.queue[0].id
 					var price: int = B.RECIPES[key].price
 					_action(h,"sell",w.t("Sat   +%d","Sell   +%d")%price)
 		"store":
 			if h.sim.can_rescue() or s.rescue:
 				_text(h,w.name_of("rescue"),h.TEAL,26)
-				_text(h,w.t("Müşterinin malzemesiyle bir tepsi somun hazırla. Pişir ve raftan teslim et. İş sırasında vardiya durur.","Make a tray of loaves with the customer's supplies. Bake and deliver at the shelf. The shift clock pauses."))
+				_text(h,w.t("Müşterinin malzemesiyle bir tepsi somun hazırla. Pişir ve raftan teslim et. Açık vardiyada süre işler.","Make a tray of loaves with the customer's supplies. Bake and deliver at the shelf. The shift clock keeps running."))
 				_line(h,w.t("İşçilik ücreti","Labor fee"),B.LABOR,true)
 				if s.rescue:
 					_text(h,w.t("İptal edersen malzemeleri ve ödemeyi alamazsın.","Cancelling forfeits the supplies and payment."))
@@ -200,18 +214,31 @@ static func _station(h):
 					_action(h,"rescue",w.t("Siparişi al","Accept contract"))
 			else:
 				_recipes(h)
-				var subtitle: String = w.t("Bir tepsilik eksikleri tamamla","Refill missing ingredients for one tray")
-				if key == "pogaca":
-					var missing := PackedStringArray()
-					for ingredient in r.ingredients:
-						if s.stock[ingredient] < r.ingredients[ingredient]:
-							missing.append(w.name_of(ingredient))
-					subtitle = w.t("Eksik","Missing") + "   ·   " + ", ".join(missing) if not missing.is_empty() else w.t("Malzemeler tamam","Ingredients ready")
-				_tray(h,key,subtitle)
-				_line(h,w.t("Bir tepsinin maliyeti","Full tray cost"),r.cost)
+				var stock := PackedStringArray()
+				for ingredient in r.ingredients:
+					stock.append(w.name_of(ingredient)+" "+str(s.stock[ingredient]))
+				_text(h,"   ·   ".join(stock),h.TEAL)
 				var due: int = h.sim.price(key)
-				_line(h,w.t("Şimdi ödenecek","Due now"),due,true)
-				_action(h,"buy",w.t("Eksikleri tamamla   −%d","Restock   −%d")%due if due else w.t("Malzemeler tamam","Ingredients ready"))
+				var lot: int = r.cost * B.WHOLESALE - B.REBATE
+				var row = h.hbox()
+				h.body.add_child(row)
+				for source in ["buy","wholesale"]:
+					var single: bool = source == "buy"
+					var box = h.panel(h.PALE,18,15,10)
+					box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					row.add_child(box)
+					var col = h.vbox(8)
+					box.add_child(col)
+					col.add_child(h.txt(w.t("Mahalle bakkalı","Corner shop") if single else w.t("Değirmen","Mill"),23))
+					var info = w.t("1 tepsilik eksiği tamamlar","Top up to 1 tray") if single else w.t("+3 tam tepsi  ·  %d indirim","+3 full trays  ·  Save %d") % B.REBATE
+					col.add_child(h.txt(info,20,h.SOFT,true,false))
+					var why = h.sim.reason(source,key)
+					var label = w.t("Malzeme var","In stock") if single and not due else w.t("Al  ·  −%d","Buy  ·  −%d") % (due if single else lot)
+					var buy = h.button(label,h.commit.bind(source),"main",source)
+					buy.disabled = why != ""
+					col.add_child(buy)
+					if why not in ["", "enough"]: col.add_child(h.txt(w.reason(why),18,h.RUST,true))
+				_text(h,w.t("Un ve maya bütün tariflerde ortak. Kullanmadığın malzemeler yarına kalır.","All recipes share flour and yeast. Unused ingredients keep overnight."))
 
 static func _production_plan(h):
 	var w = h.w
@@ -234,7 +261,7 @@ static func _production_plan(h):
 		top.add_child(title)
 		title.add_child(h.txt(w.name_of(recipe),24))
 		if not h.sim.s.menu[recipe]:
-			title.add_child(h.txt(w.t("Menüde değil","Not on menu"),18,h.SOFT,false,false))
+			title.add_child(h.txt(w.t("Dış sipariş","Outside order"),18,h.SOFT,false,false))
 		top.add_child(h.txt(w.tray_need(counts.trays),21,h.TEAL if counts.trays else h.SOFT))
 		var amounts: String = w.t("Kalan sipariş %d   ·   Rafta %d   ·   Üretimde %d","Orders left %d   ·   On shelf %d   ·   In production %d") % [counts.normal + counts.bulk + counts.get("order",0),counts.shelf,counts.production]
 		lines.add_child(h.txt(amounts,20,h.INK,false,false))
@@ -278,11 +305,11 @@ static func _bulk(h):
 	var s: Dictionary = h.sim.s
 	var offer: Dictionary = s.bulk
 	if h.modal == "cancel_bulk":
-		_text(h,w.t("Bugün yeni teklif gelmez. Malzemelerin, raftaki ürünlerin ve başladığın tepsi sende kalır.","There won't be another offer today. You keep your ingredients, stock and any tray in progress."))
+		_text(h,w.t("Bugün yeni teklif gelmez. Pişen ürünler kapanışta imha edilir.","No further offers today. Baked items expire at closing."))
 		h.footer.add_child(h.button(w.t("Siparişi koru","Keep order"),h.back,"main","keep"))
 		h.footer.add_child(h.button(w.name_of("cancel_bulk"),h.commit.bind("cancel_bulk",offer.day),"alert","cancel_bulk"))
 		return
-	_tray(h,"pogaca",w.t("Bugün kapanışa kadar","Due by closing time today"))
+	_tray(h,"pogaca",w.t("Açılıştan önce","Before opening") if s.menu.pogaca else w.t("Bugün kapanışa kadar","Due by closing time today"))
 	_line(h,w.t("Toplam ödeme","Total payment"),offer.price,true)
 	_line(h,w.t("Ürün maliyeti","Cost of goods"),B.PASTRY.cost)
 	_line(h,w.t("Rafta","On shelf"),s.shelf.pogaca if s.pastry_unlocked else "%d / %d" % [s.shelf.pogaca,offer.qty],s.shelf.pogaca >= offer.qty)
@@ -365,34 +392,77 @@ static func _orders(h):
 		if counts.has(item): quantities.append(h.w.quantity(item,counts[item]))
 	_line(h,h.w.t("Beklenen siparişler","Expected orders"),"  ·  ".join(quantities),true)
 
-static func _profit(h):
-	var profit: int = h.sim.estimated_profit()
-	var label: String = h.w.t("Hepsi satılırsa tahmini kâr","Est. profit if all orders sell")
-	if h.sim.s.pastry_unlocked: label = h.w.t("Tahmini normal satış kârı","Est. profit on regular sales")
-	_line(h,label,profit,profit >= 0)
-	if profit < 0:
-		_text(h,h.w.t("Kasiyerle bu menüde %d zarar bekleniyor.","With a cashier, this menu would lose %d.") % -profit,h.SOFT,19)
-
-static func _service_choice(h):
+static func _welcome(h):
 	var w = h.w
+	_tray(h,"loaf",w.t("Kasanda %d para ve iki tepsilik un ile maya var. İlk gün alışveriş yapman gerekmiyor.","Start with %d coins and enough flour and yeast for two trays. No need to shop today.") % h.sim.s.cash)
+	_text(h,w.t("Tezgâhta hamuru hazırla, fırında pişir, rafa taşı ve kasada sat. Sarı ok ilk satışına kadar yol gösterecek.","Mix the dough, bake it, stock the shelf and sell it at checkout. Follow the gold arrow to your first sale."))
+	_text(h,w.t("İlk 12 somundan sonra müşteriler simit de isteyecek. Pişmiş ürünler gece saklanmaz.","After 12 loaves, customers will order simit too. Baked goods expire at closing."),h.TEAL)
+	var row = h.hbox()
+	h.footer.add_child(row)
+	row.add_child(h.button(w.t("Atla","Skip"),h.commit.bind("skip"),"soft","skip"))
+	row.add_child(h.button(w.t("Tezgâha git","Start mixing"),h.begin_guide,"main","start"))
+
+static func _business(h):
 	var s: Dictionary = h.sim.s
-	var row = h.hbox(10)
-	h.body.add_child(row)
-	var manual = h.button(w.t("Kendim servis yapacağım","I'll serve customers"),h.commit.bind("manual"),"soft" if s.cashier else "main","manual")
-	var cashier = h.button(w.t("Kasiyer çalışsın  ·  %d","Hire cashier  ·  %d") % B.WAGE,h.commit.bind("cashier"),"main" if s.cashier else "soft","cashier")
-	for b in [manual,cashier]:
-		b.add_theme_font_size_override("font_size",18)
+	var w = h.w
+	var staff: bool = h.modal == "team"
+	var names := {
+		"shoes":w.t("Fırıncı ayakkabısı","Baker’s shoes"), "mixer":w.t("Hamur mikseri","Dough mixer"),
+		"hire_cashier":w.t("Kasiyer","Cashier"), "hire_assistant":w.t("Raf çırağı","Shelf assistant")}
+	var benefits := {
+		"shoes":w.t("Yürüme ve taşıma hızı +%25","Walk and carry 25% faster"),
+		"mixer":w.t("Tezgâhta hazırlık süresi −%25","Cut dough preparation time by 25%"),
+		"hire_cashier":w.t("Siparişleri satar  ·  Vardiya %d","Serves customers  ·  %d per shift") % B.WAGE,
+		"hire_assistant":w.t("Pişen tepsileri rafa taşır  ·  Vardiya %d","Stocks baked trays  ·  %d per shift") % B.ASSISTANT_WAGE}
+	_text(h,w.t("İşe alım tek seferlik. Sadece vardiyadaki ekibin maaşını açılışta ödersin.","Hire once. Only staff on duty are paid when the shop opens.") if staff else w.t("Hazırlıkta kalıcı geliştirmeler al. Her alışverişte kasanı ve malzeme ihtiyacını kontrol et.","Buy permanent upgrades during prep. Budget for supplies before you invest."))
+	for key in (["hire_cashier","hire_assistant"] if staff else ["shoes","mixer"]):
+		var spec: Dictionary = B.INVESTMENTS[key]
+		var panel = h.panel(h.PALE,18,14,10)
+		h.body.add_child(panel)
+		var row = h.hbox()
+		panel.add_child(row)
+		var col = h.vbox(0)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(col)
+		col.add_child(h.txt(names[key],23))
+		col.add_child(h.txt(benefits[key],19,h.SOFT,true,false))
+		var action: String = key
+		var why: String = h.sim.reason(key)
+		var title = w.t("İşe al","Hire") if staff else w.t("Geliştir","Upgrade")
+		title += "  ·  %d" % spec.cost
+		if s[key]:
+			title = w.t("Alındı","Owned")
+			if staff:
+				var cashier: bool = key == "hire_cashier"
+				var active: bool = s.cashier if cashier else s.assistant
+				action = ("manual" if active else "cashier") if cashier else ("assistant_off" if active else "assistant_on")
+				title = w.t("Vardiyada ✓","On duty ✓") if active else w.t("İzinli","Off duty")
+				why = h.sim.reason(action)
+		if why != "" and why != "owned":
+			var hint = w.t("Normal satış  %d / %d","Regular sales  %d / %d") % [h.sim.normal_sales(),spec.sales] if why == "locked" else w.reason(why)
+			col.add_child(h.txt(hint,18,h.RUST,true))
+		var b = h.button(title,h.commit.bind(action),"main" if action not in ["cashier","assistant_on"] else "soft",action)
+		b.custom_minimum_size.x = 214
+		b.size_flags_horizontal = Control.SIZE_SHRINK_END
+		b.disabled = why != ""
 		row.add_child(b)
-	manual.disabled = h.sim.reason("manual") != ""
-	cashier.disabled = h.sim.reason("cashier") != ""
-	if h.sim.reason("open")!="bulk_conflict":
-		if s.busy_day:
-			_text(h,w.t("Tanıtım ve seçili kasiyer ücreti açılışta alınır.","Promotion and any cashier fee are paid at opening."),h.SOFT,19)
-		elif s.cash < B.WAGE and not s.cashier:
-			_text(h,w.reason("wages"),h.SOFT,19)
-		elif s.cash >= B.WAGE:
-			_text(h,w.t("Kasiyer ücreti yalnızca açılışta alınır.","The cashier is paid once, when you open."),h.SOFT,19)
-	_profit(h)
+	if staff:
+		_line(h,w.t("Vardiya maaşları","Shift payroll"),h.sim.payroll(s),true)
+		_text(h,w.t("Hazırlıkta duruma dokunarak vardiyayı değiştir. Çırak için önce kasiyeri işe al.","Tap duty status during prep to change shifts. Hire a cashier before your assistant."),h.SOFT,19)
+	else:
+		var row = h.hbox()
+		h.body.add_child(row)
+		for item in ["upgrade","upgrade_oven"]:
+			var shelf: bool = item == "upgrade"
+			var title = w.name_of(item)
+			if (s.upgraded if shelf else s.oven_upgraded): title += " ✓"
+			else: title += "  ·  %d" % (B.UPGRADE if shelf else B.OVEN_PRICE)
+			row.add_child(h.button(title,h.visit.bind(item),"soft",item+"_info"))
+		if s.sold.simit < B.EXPAND or not h.sim.oven_unlocked():
+			_text(h,w.t("Raf için %d simit, fırın için %d normal satış gerekir.","Sell %d simit for the shelf and %d regular items for the oven.") % [B.EXPAND,B.OVEN_UNLOCK],h.SOFT,18)
+		var looks = h.button(w.name_of("looks") + ("" if s.busy_unlocked else w.t("  ·  %d satış","  ·  %d sales") % B.BUSY_UNLOCK),h.visit.bind("looks"),"soft","looks")
+		looks.disabled = not s.busy_unlocked or s.phase != "prep"
+		h.body.add_child(looks)
 
 static func _day_choice(h,parent):
 	var w = h.w
@@ -416,61 +486,45 @@ static func _day_choice(h,parent):
 	_line(h,w.t("Hepsi satılırsa kâr","Profit if all sell"),profit,profit>=0,lines)
 	var costs: String = w.t("İşletme %d","Daily expense %d") % B.EXPENSE
 	if s.cashier: costs += w.t(" · Kasiyer %d"," · Cashier %d") % B.WAGE
+	if s.assistant: costs += w.t(" · Çırak %d"," · Assistant %d") % B.ASSISTANT_WAGE
 	if s.busy_day: costs += w.t(" · Tanıtım %d"," · Promotion %d") % B.PROMOTION
 	lines.add_child(h.txt(costs,18,h.SOFT,true,false))
 	lines.add_child(h.txt(w.t("Dış işler hariç.","Excludes outside jobs."),18,h.SOFT,true,false))
 
 static func _menu(h):
-	var w = h.w
 	var s: Dictionary = h.sim.s
-	var products = h.body
-	if s.busy_unlocked:
-		var columns = h.hbox(24)
-		h.body.add_child(columns)
-		products = h.vbox(8)
-		products.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		products.size_flags_stretch_ratio = 1.18
-		columns.add_child(products)
-		var options = h.vbox(12)
-		options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		columns.add_child(options)
-		_day_choice(h,options)
-	if s.pastry_unlocked:
-		_line(h,w.demand_profile(s.profile),w.t("%d / %d çeşit","%d / %d items") % [h.sim.menu_count(),h.sim.menu_limit()],true,products)
-	elif s.profile != "":
-		_text(h,w.demand_profile(s.profile),h.TEAL,24)
-	else:
-		_text(h,w.t("Müşteriler yalnız seçili ürünleri ister. En az bir ürün seçili kalmalı.","Customers only order selected items. Keep at least one selected."))
-	var orders: Dictionary = h.sim.expected_orders()
-	var at_limit := false
-	for k in B.RECIPES:
-		if k=="pogaca" and not s.pastry_unlocked: continue
-		var row = h.hbox()
-		products.add_child(row)
-		row.add_child(Icon.new(k,52))
-		var btn = h.button(w.name_of(k)+"   ·   "+(w.t("Menüde","On menu") if s.menu[k] else w.t("Ekle","Add")),h.toggle_recipe.bind(k),"main" if s.menu[k] else "soft",k)
-		var reason: String = h.sim.reason("toggle",k)
-		btn.disabled = reason != ""
-		if reason=="menu_full": at_limit = true
-		row.add_child(btn)
-		if s.pastry_unlocked:
-			var count: Label = h.txt(w.t("%d sipariş","%d orders") % orders[k] if orders.has(k) else "—",21,h.TEAL if s.menu[k] else h.SOFT)
-			count.custom_minimum_size.x = 106
-			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			row.add_child(count)
-	if s.busy_unlocked:
-		if at_limit:
-			products.add_child(h.txt(w.reason("menu_full"),19,h.SOFT,true,false))
-		elif h.sim.demand()>h.sim.capacity():
-			products.add_child(h.txt(w.t("Vardiyada rafı doldurman gerekebilir.","You may need to restock during the shift."),19,h.SOFT,true,false))
-	elif s.profile != "":
-		if not s.pastry_unlocked: _orders(h)
-		_profit(h)
-		if at_limit:
-			_text(h,w.reason("menu_full"),h.SOFT,19)
+	var w = h.w
+	var plan: Dictionary = h.sim.production_plan()
+	_text(h,w.t("Açılan tarifler bir sonraki gün kendiliğinden siparişlere katılır. Hazırlamak için bir tarife dokun.","New recipes join the next day’s orders automatically. Tap a recipe to prepare it."),h.TEAL,20)
+	for key in B.RECIPES:
+		var item: Dictionary = B.RECIPES[key]
+		var row = h.hbox(12)
+		h.body.add_child(row)
+		row.add_child(Icon.new(key,54))
+		var info = h.vbox(1)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		info.add_child(h.txt(w.name_of(key) + w.t("  ·  Satış %d  ·  Tepsi maliyeti %d","  ·  Price %d  ·  Tray cost %d") % [item.price,item.cost],21))
+		var unlocked: bool = s.menu[key]
+		var note: String
+		if unlocked:
+			var counts: Dictionary = plan[key]
+			note = w.t("Kalan %d  ·  Rafta %d  ·  Ek tepsi %d","Orders left %d  ·  On shelf %d  ·  Extra trays %d") % [counts.normal+counts.bulk+counts.get("order",0),counts.shelf,counts.trays]
+		elif key == "simit":
+			note = w.t("Somun satışı  %d / %d","Loaf sales  %d / %d") % [s.sold.loaf,B.UNLOCK]
 		else:
-			_text(h,w.t("Satılan ürün maliyeti, işletme gideri ve varsa kasiyer ücreti düşülür.","Includes the cost of goods sold, daily expense and any cashier fee."),h.SOFT,19)
-	h.footer.add_child(h.button(w.t("Kasaya dön","Back to checkout") if h.from_counter else w.t("Tamam","Done"),h.back,"main","done"))
+			note = w.t("Normal satış  %d / %d  ·  Kafe siparişi ayrı","Regular sales  %d / %d  ·  Café orders separate") % [h.sim.normal_sales(),B.PASTRY_UNLOCK]
+		info.add_child(h.txt(note,19,h.SOFT,true,false))
+		var title = w.t("Hazırla","Prepare") if unlocked else w.t("Kilitli","Locked")
+		if not unlocked and ((key=="simit" and s.unlocked) or (key=="pogaca" and h.sim.normal_sales()>=B.PASTRY_UNLOCK)): title = w.t("Yarın","Tomorrow")
+		var btn = h.button(title,h.select_recipe.bind(key),"main",key)
+		btn.disabled = not unlocked
+		btn.custom_minimum_size.x = 165
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		row.add_child(btn)
+	if s.busy_unlocked and s.phase == "prep": _day_choice(h,h.body)
+	elif s.phase == "prep": _line(h,w.t("Bugünkü müşteri sayısı","Customers today"),h.sim.demand(),true)
+	_text(h,w.t("Kapanışta kalan pişmiş ürünler fire olur.","Unsold baked goods are discarded at closing."),h.RUST,19)
 
 static func _pause(h):
 	var w = h.w
@@ -494,25 +548,7 @@ static func _pause(h):
 	,"soft","lang"))
 	var links = h.hbox()
 	h.body.add_child(links)
-	links.add_child(h.button(w.name_of("help"),h.show_card.bind("help"),"soft","help"))
-	if s.day >= 2:
-		links.add_child(h.button(w.name_of("market"),h.visit.bind("market"),"soft","market"))
-	if s.busy_unlocked:
-		var label: String = w.name_of("looks")
-		if s.phase!="prep":
-			label += w.t("\nHazırlıkta değiştirilebilir","\nAvailable during prep")
-		var looks = h.button(label,h.show_card.bind("looks"),"soft","looks")
-		looks.disabled = s.phase!="prep"
-		if looks.disabled: looks.add_theme_font_size_override("font_size",19)
-		var shop = h.hbox()
-		h.body.add_child(shop)
-		shop.add_child(looks)
-		shop.add_child(h.button(w.name_of("mastery"),h.show_card.bind("mastery"),"soft","mastery"))
-	if s.mastery_day or not s.memories.is_empty():
-		var extras = h.hbox()
-		h.body.add_child(extras)
-		if s.mastery_day: extras.add_child(h.button(w.name_of("notebook"),h.visit.bind("notebook"),"soft","notebook"))
-		if not s.memories.is_empty(): extras.add_child(h.button(w.name_of("memories"),h.visit.bind("memories"),"soft","memories"))
+	links.add_child(h.button(w.name_of("help"),h.visit.bind("help"),"soft","help"))
 	if w.guiding(s) and s.phase!="report":
 		h.body.add_child(h.button(w.t("Rehberi atla","Skip guide"),h.commit.bind("skip"),"soft","skip"))
 	h.footer.add_child(h.button(w.t("Oyuna dön","Back to game") if s.busy_unlocked else w.t("Devam et","Resume"),h.hide_card,"main","resume"))
@@ -568,7 +604,7 @@ static func _mastery(h):
 			"Mastery goal complete.\nKeep running your bakery with this save."),h.TEAL)
 	else:
 		if s.phase=="prep":
-			var shelf: String = w.t("Üç çeşit için büyük raf gerekir.","You need the larger shelf for all three items.")
+			var shelf: String = w.t("Büyük rafla üç tepsiyi aynı anda sergileyebilirsin.","The larger shelf fits three whole trays.")
 			if s.upgraded:
 				shelf = w.t("Büyük rafın üç çeşit için hazır.","Your larger shelf can hold all three items.")
 			_text(h,shelf,h.SOFT,19)
@@ -576,13 +612,13 @@ static func _mastery(h):
 			_text(h,w.t("Bugünkü kafe siparişi iptal edildi.\nHedefi yeni günde deneyebilirsin.",
 				"Today's café order was cancelled.\nYou can try again tomorrow."),h.SOFT,19)
 		elif s.phase=="prep" and not s.daily.bulk_qty:
-			_text(h,w.t("Poğaça menüdeyse kafe teslimini açılıştan önce yap.",
-				"If poğaça is on the menu, deliver to the café before opening."),h.SOFT,19)
+			_text(h,w.t("Kafe teslimini açılıştan önce yap.",
+				"Deliver to the café before opening."),h.SOFT,19)
 		_text(h,w.t("Başarı, gün kapanınca kaydedilir.","Mastery is recorded at closing."),h.TEAL)
-	h.footer.add_child(h.button(w.t("Duraklatma menüsüne dön","Back to pause menu"),h.back,"main","back"))
+	h.footer.add_child(h.button(w.t("Görevlere dön","Back to orders"),h.back,"main","back"))
 
 static func appearance(h):
-	# Anchor below the windows so the actual shop stays visible while paused.
+	# Anchor below the windows so the actual shop stays visible during preview.
 	var w = h.w
 	var s: Dictionary = h.sim.s
 	var selected: String = h.look_preview
@@ -636,7 +672,7 @@ static func appearance(h):
 	title.add_child(h.txt(status,19,h.SOFT,false,false))
 	var price: String = w.t("Fiyat %d","Price %d") % chosen.price if chosen.price else w.t("Ücretsiz","Free")
 	details.add_child(h.txt(price+"   ·   "+amount,20,h.RUST if not owned and s.cash<chosen.price else h.TEAL))
-	details.add_child(h.txt(w.t("Yalnızca dükkânın görünümünü değiştirir.","Only changes the look of your bakery."),19,h.SOFT,false,false))
+	details.add_child(h.txt(w.t("İlk dekor alımında kalıcı +5 sn sabır.","First décor purchase adds 5 s of patience."),19,h.SOFT,false,false))
 	var apply = h.button(label,h.apply_look.bind(action,selected),"main","apply_look")
 	apply.disabled = h.sim.reason(action,selected)!=""
 	apply.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -648,7 +684,7 @@ static func _help(h):
 	_text(h,w.t("1. Hamur tezgâhında bir tepsi hazırla. Malzemen biterse depodan tamamla.","1. Prepare a tray at the dough table. Restock at the pantry."))
 	_text(h,w.t("2. Fırına dokun ve tepsiyi yükle. Pişerken yeni bir hamur hazırlayabilirsin.","2. Tap the oven and load the tray. You can prepare more dough while it bakes."))
 	_text(h,w.t("3. Pişen tepsiyi rafa koy. İlk günden sonra kasadan dükkânı aç.","3. Stock the baked tray on the shelf. After day one, open the bakery at checkout."))
-	_text(h,w.t("4. Kasadan satış yap. Vardiya bitince günlük gider düşülür. Stoklar ertesi güne kalır.","4. Sell at checkout. A fee is charged when the shift ends. Your stock carries over."))
+	_text(h,w.t("4. Kasadan satış yap. Vardiya bitince günlük gider düşülür. Pişmiş ürünler imha edilir, malzemeler kalır.","4. Sell at checkout. Pay daily costs at closing. Baked items expire, ingredients keep."))
 	if h.sim.s.day >= 2:
 		_text(h,w.t("2× hızda üretim, müşteriler ve vardiya süresi birlikte hızlanır.\nSayaçlar oyun süresini gösterir.","At 2× speed, production, customers and the shift clock all run faster.\nTimers show in-game time."),h.TEAL,20)
 	if h.sim.s.sold.loaf > 0 and not h.sim.s.unlocked: _text(h,w.progress(h.sim.s),h.TEAL)
@@ -670,7 +706,9 @@ static func _report(h):
 			_line(h,w.t("Toplu satış  ·  %d poğaça","Bulk sale  ·  %d poğaça") % d.bulk_qty,d.bulk_revenue)
 		_line(h,w.t("Normal ürün maliyeti","Regular cost of goods") if d.order_qty else w.t("Satılan ürün maliyeti","Cost of goods sold"),d.cost-d.order_cost)
 		_line(h,w.t("Hesaplanan günlük gider","Daily expense"),d.expenses)
-		if d.wages: _line(h,w.t("Kasiyer ücreti","Cashier fee"),d.wages)
+		if d.wages: _line(h,w.t("Ekip maaşları","Staff wages"),d.wages)
+		if d.waste: _line(h,w.t("Fire  ·  %d ürün","Waste  ·  %d items") % d.waste,"−%d" % d.waste_cost)
+		if d.rebates: _line(h,w.t("Tedarikçi indirimi","Supplier savings"),"+%d" % d.rebates)
 		if d.promotion: _line(h,w.t("Tanıtım gideri","Promotion expense"),d.promotion)
 		if d.waived: _line(h,w.t("Karşılanmayan (devretmez)","Unpaid (not carried over)"),d.waived)
 		if d.labor: _line(h,w.t("İşçilik geliri","Contract income"),d.labor)
@@ -684,8 +722,11 @@ static func _report(h):
 		_line(h,w.t("Satılan ürün","Items sold"),normal+d.bulk_qty+d.order_qty)
 		_line(h,w.t("Satış geliri","Sales revenue"),d.revenue)
 		_line(h,w.t("İşletme ödemesi","Operating expense paid"),h.sim.paid_expense())
-		if d.wages: _line(h,w.t("Kasiyer ücreti","Cashier fee"),d.wages)
+		if d.wages: _line(h,w.t("Ekip maaşları","Staff wages"),d.wages)
+		if d.waste: _line(h,w.t("Fire  ·  %d ürün","Waste  ·  %d items") % d.waste,"−%d" % d.waste_cost)
+		if d.rebates: _line(h,w.t("Tedarikçi indirimi","Supplier savings"),"+%d" % d.rebates)
 		if d.promotion: _line(h,w.t("Tanıtım gideri","Promotion expense"),d.promotion)
+		_line(h,w.t("Faaliyet kârı","Operating profit"),h.sim.profit(),true)
 		_line(h,w.t("Kapanış nakdi","Closing cash"),s.closing_cash,true)
 		if s.cash != s.closing_cash: _line(h,w.t("Güncel kasa","Current cash"),s.cash,true)
 		if not s.order.is_empty():
@@ -693,11 +734,11 @@ static func _report(h):
 		elif d.bulk_qty:
 			_text(h,regular + w.t("     Kafe  ·  %d poğaça","     Café  ·  %d poğaça") % d.bulk_qty,h.TEAL)
 		elif s.bulk.get("status")=="expired":
-			_text(h,w.t("Kafenin siparişi sona erdi. Stoklar yarına kalır.","The café order expired. Your stock carries over."),h.SOFT)
+			_text(h,w.t("Kafenin siparişi sona erdi.","The café order expired."),h.SOFT)
 		elif h.cashier_in_report:
-			_text(h,w.t("Kasiyer açıldı! Yarın hazırlıkta kasadan seçebilirsin.","Cashier unlocked! Choose one at checkout during prep tomorrow."),h.TEAL)
+			_text(h,w.t("Kasiyer açıldı! Yarın Ekip ekranına bak.","Cashier unlocked! Check Staff tomorrow."),h.TEAL)
 		elif s.sold.loaf >= B.UNLOCK and s.sold.loaf-d.loaf < B.UNLOCK:
-			_text(h,w.t("Simit tarifi açıldı! Yarın hazırlıkta menüye ekleyebilirsin.","Simit unlocked! Add it to the menu during prep tomorrow."),h.TEAL)
+			_text(h,w.t("Yarın simit siparişleri ve ilk mahalle görevi geliyor!","Tomorrow brings simit orders and your first neighborhood job!"),h.TEAL)
 		elif s.sold.simit>=B.EXPAND and not s.upgraded and not (h.sim.bulk_unlocked() and not s.bulk_seen):
 			_text(h,w.t("Büyük raf açıldı! Hazırlıkta satış rafına dokun.","Larger display unlocked! Tap the shelf during prep."),h.TEAL)
 		elif s.sold.loaf > 0 and not s.unlocked:
@@ -705,7 +746,7 @@ static func _report(h):
 	var report_links = h.hbox()
 	h.footer.add_child(report_links)
 	if s.day >= 2:
-		report_links.add_child(h.button(w.name_of("market"),h.visit.bind("market"),"soft","market"))
+		report_links.add_child(h.button(w.name_of("market") + ("  +%d" % s.reward_offer.amount if not s.reward_offer.is_empty() else ""),h.visit.bind("market"),"soft","market"))
 	report_links.add_child(h.button(w.t("Özete dön","Back to summary") if h.details else w.t("Maliyet ve kâr","Costs and profit"),func():
 		h.details = not h.details
 		h.show_card("report")

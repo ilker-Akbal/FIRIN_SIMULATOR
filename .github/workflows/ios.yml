@@ -36,12 +36,13 @@ jobs:
   build:
     if: inputs.reuse_run == '' && (inputs.mode == 'unsigned' || (github.ref == 'refs/heads/release/1.0.0-rc2' && inputs.test_ads_verified))
     # Godot 4.7.2 ships an x86_64-only iOS Simulator library.
-    runs-on: ${{ inputs.mode == 'unsigned' && inputs.simulator && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ inputs.mode == 'unsigned' && inputs.simulator && 'macos-15-intel' || 'xcode-27' }}
     timeout-minutes: 45
     outputs:
       sim_artifact: ${{ steps.sim_package.outputs.artifact-id }}
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      # Intel is the legacy Godot simulator only. Every upload uses the arm64 iOS 27 toolchain.
+      DEVELOPER_DIR: ${{ inputs.mode == 'unsigned' && inputs.simulator && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode_27.2.app/Contents/Developer' }}
       MODE: ${{ inputs.mode }}
       SIMULATOR: ${{ inputs.simulator }}
       BUILD_NUMBER: ${{ inputs.build_number }}

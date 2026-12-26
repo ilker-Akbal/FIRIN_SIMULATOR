@@ -35,7 +35,11 @@ func name_of(key: String) -> String:
 		"memories": return t("Hatıralar","Keepsakes")
 		"notebook": return t("Mahalle Defteri","Neighborhood Journal")
 		"master_baker": return t("Usta Fırıncı", "Master Baker")
-		"menu": return t("Günün menüsü", "Today's menu")
+		"menu": return t("Tarifler", "Recipes")
+		"business": return t("İşletme", "Bakery")
+		"team": return t("Ekip", "Staff")
+		"welcome": return t("İlk tepsin", "Your first batch")
+		"sesame": return t("Susam", "Sesame")
 		"help": return t("Fırın rehberi", "Bakery guide")
 		"upgrade": return t("Büyük satış rafı", "Larger display")
 		"upgrade_oven": return t("Fırını geliştir", "Upgrade oven")
@@ -45,16 +49,19 @@ func name_of(key: String) -> String:
 
 func reason(code: String) -> String:
 	match code:
-		"busy": return t("Fırıncı meşgul. İşin sürmesi için kartı kapat.", "The baker is busy. Close this card to resume the task.")
+		"busy": return t("Fırıncı işini bitiriyor.", "The baker is finishing a task.")
 		"closed": return t("Gün sona erdi.", "The day has ended.")
+		"assisting": return t("Çırak tepsiyi rafa taşıyor.", "Your assistant is stocking the shelf.")
+		"need_cashier": return t("Önce kasiyeri işe al.", "Hire a cashier first.")
+		"need_simit": return t("Önce simit tarifini aç.", "Unlock simit first.")
 		"locked": return t("Bu seçenek henüz açılmadı.", "This option is still locked.")
 		"bench_full": return t("Tezgâh dolu. Hazır tepsiyi fırına ver.", "The table is full. Load the tray into the oven.")
-		"materials": return t("Malzeme eksik. Depodan tamamla.", "Missing ingredients. Refill at the pantry.")
+		"materials": return t("Malzeme eksik. Tedarikçiden alabilirsin.", "Missing ingredients. Refill at the pantry.")
 		"no_dough": return t("Önce hamur tezgâhında bir tepsi hazırla.", "Prepare a tray at the dough table first.")
-		"preparing": return t("Kart açıkken hazırlık duraklatıldı.", "Preparation is paused while this card is open.")
+		"preparing": return t("Hamur hazırlanıyor.", "Dough preparation in progress.")
 		"oven_full": return t("Fırın dolu. Pişen tepsiyi satış rafına koy.", "The oven is full. Move the baked tray to the shelf.")
 		"no_tray": return t("Önce fırında bir tepsi pişir.", "Bake a tray in the oven first.")
-		"baking": return t("Kart açıkken pişirme duraklatıldı.", "Baking is paused while this card is open.")
+		"baking": return t("Tepsi pişiyor.", "Baking in progress.")
 		"shelf_full": return t("Raf dolu. Satış yaparak bir tepsiye yer aç.", "Shelf full. Sell enough to fit a tray.")
 		"not_open": return t("Dükkân henüz açılmadı.", "The bakery isn't open yet.")
 		"no_customer": return t("Sıradaki müşteri bekleniyor.", "Waiting for the next customer.")
@@ -62,24 +69,23 @@ func reason(code: String) -> String:
 		"enough": return t("Bir tepsi için yeterli malzemen var.", "You have enough for a tray.")
 		"money": return t("Nakit yetersiz.", "Insufficient cash.")
 		"wages": return t("Kasiyer için %d gerekiyor. Kendin servis yapabilirsin.", "A cashier costs %d. You can serve customers yourself.") % B.WAGE
-		"opening_money": return t("Açılış için nakit yetersiz. Günün menüsünden Normal gün seçebilirsin.", "Not enough cash to open. You can choose Normal day in today's menu.")
+		"opening_money": return t("Açılış için nakit yetersiz. Ekip vardiyasını veya tanıtımı kapat.", "Not enough cash to open. Turn off staffing or promotion.")
 		"auto_service": return t("Servisi kasiyer yapıyor.", "The cashier handles sales.")
 		"bulk_required": return t("Önce kasadan toplu siparişi kabul et.", "Accept the bulk order at checkout first.")
 		"bulk_ready": return t("6 poğaça hazır. Kasadan teslim et.", "6 pastries ready. Deliver at checkout.")
 		"bulk_preparing": return t("Sipariş için yeterli poğaça hazırlanıyor.", "You already have a batch in progress.")
 		"bulk_missing": return t("Teslim için rafta 6 poğaça olmalı.", "Stock 6 pastries on the shelf to deliver.")
 		"bulk_closed": return t("Bugünkü toplu sipariş kapandı.", "Today's bulk order is closed.")
-		"bulk_conflict": return t("Poğaçayı günlük menüde satmak için önce kafe siparişini tamamla. İstersen bugünkü menüden poğaçayı çıkar.", "Finish the café order before selling poğaça on today's menu. You can also take poğaça off the menu.")
-		"menu_full": return t("Standart rafta en fazla 2 çeşit sunabilirsin.", "The standard shelf allows up to 2 menu items.")
+		"bulk_conflict": return t("Kafe teslimatını açılıştan önce yap veya iptal et.", "Deliver or cancel the café order before opening.")
 		"not_prep": return t("Bu işlem hazırlıkta yapılabilir.", "Only available during prep.")
 		"external_used": return t("Bugünün dış iş hakkı kullanıldı. Yarın tekrar seçebilirsin.","Today's outside job is taken. Choose again tomorrow.")
 		"not_owned": return t("Bu görev Mahalle Siparişleri paketine dahil.","This order is part of the Neighborhood Orders pack.")
 		"order_previous": return t("Önce bölümdeki bir önceki işi tamamla.","Complete the previous order in this chapter first.")
 		"order_pastry": return t("Önce normal poğaça satışını aç.","Unlock regular poğaça sales first.")
 		"order_shelf": return t("Önce büyük rafı al.","Upgrade the display shelf first.")
-		"order_menu": return t("Günün menüsüne üç ürünü de ekle.","Add all three products to today's menu.")
-		"order_busy": return t("Yoğun günü aç ve menüden seç.","Unlock and select Busy day in the menu.")
-		"order_demand": return t("Normal talep yetersiz. Günün menüsünü kontrol et.","Not enough regular orders. Check today's menu.")
+		"order_menu": return t("Üç tarifin de açılması gerekiyor.","Unlock all three recipes.")
+		"order_busy": return t("Tarifler ekranından Yoğun gün seç.","Choose Busy day in Recipes.")
+		"order_demand": return t("Normal talep yetersiz. Tarifler ekranına bak.","Not enough regular orders. Check Recipes.")
 		"order_prep": return t("Açmadan önce kasadan mahalle teslimatını yap.","Deliver the neighborhood order at checkout before opening.")
 		"order_shift": return t("Vardiyada kasadan teslim et.","Deliver at checkout during the shift.")
 		"order_sales": return t("Önce gereken normal satış sayısına ulaş.","Reach the required regular sales count first.")
@@ -88,8 +94,7 @@ func reason(code: String) -> String:
 		"order_final": return t("Teslimatlar bitti. Kapanışa kadar tüm normal siparişleri karşıla.","Deliveries done. Serve every regular order by closing.")
 		"book_done": return t("Damga kazanıldı.","Stamp earned.")
 		"in_use": return t("Seçili","Selected")
-		"empty_shelf", "first_day": return t("Önce menüden bir ürünü rafa koy.", "Stock a menu item on the shelf first.")
-		"last_recipe": return t("Menüde en az bir ürün kalmalı.", "Keep at least one menu item.")
+		"empty_shelf", "first_day": return t("Önce satış için rafa ürün koy.", "Stock the shelf before opening.")
 		"owned": return t("Büyük rafı zaten aldın.", "You already own the larger shelf.")
 		"oven_busy": return t("Fırın boşalınca geliştirebilirsin.", "Wait until the oven is empty to upgrade.")
 		"oven_owned": return t("Fırın zaten geliştirildi.", "The oven is already upgraded.")
@@ -204,15 +209,14 @@ func hint(sim) -> Array:
 		return ["counter", t("Poğaçalar hazır. Kasadaki teklife göz at.", "Pastries ready. Check the offer at the till.")]
 	if sim.can_rescue() and not s.rescue:
 		return ["store", t("Depodan işçilik siparişi al.", "Take a baking contract at the pantry.")]
+	if s.transfer > 0: return ["",reason("assisting")]
 	var free: int = sim.capacity() - sim.shelf_count()
 	if not s.oven.is_empty() and s.oven.left <= 0 and (free >= B.BATCH or s.rescue):
 		if s.rescue: return ["shelf",t("İşçilik siparişini raftan teslim et.", "Hand off the contract at the shelf.")]
 		return ["shelf",t("Pişen tepsiyi satış rafına koy.", "Move the baked tray to the display shelf.")]
 	if not s.rescue:
-		if s.phase == "prep" and s.busy_day and s.cash < sim.opening_cost():
+		if s.phase == "prep" and s.cash < sim.opening_cost():
 			return ["counter",t("Açılış için kasada %d gerekiyor.","You need %d in cash to open.") % sim.opening_cost()]
-		if s.cashier and s.phase == "prep" and s.cash < B.WAGE:
-			return ["counter",reason("wages")]
 		if s.cashier and s.phase == "open" and not s.queue.is_empty():
 			return ["",service_status(s)]
 		if not s.queue.is_empty() and s.shelf[s.queue[0].recipe] > 0:
@@ -224,10 +228,14 @@ func hint(sim) -> Array:
 			if due == "order_missing": return ["shelf",t("Mahalle işi için üretim planına bak.","Check the production plan for the neighborhood order.")]
 			if s.phase == "prep" and sim.reason("open").begins_with("order_"): return ["counter",reason(sim.reason("open"))]
 		if s.phase == "prep" and sim.reason("open") == "":
+			if free >= B.BATCH and s.bench.is_empty() and s.oven.is_empty():
+				for product in sim.expected_orders():
+					if s.shelf[product] == 0:
+						return ["bench" if sim.price(product) == 0 else "store", t("Açılış için hazırla  ·  ","Prepare before opening  ·  ") + name_of(product)]
 			return ["counter",t("Kasadan dükkânı aç.", "Open the bakery at checkout.")]
 	if not s.oven.is_empty() and s.oven.left <= 0:
 		if s.phase == "prep":
-			return ["counter", t("Raf dolu. Menüye raftaki ürünü ekle.", "Shelf full. Add a stocked item to the menu.")]
+			return ["counter", t("Raf dolu. Kasayı kontrol et.", "Shelf full. Check the till.")]
 		return ["",reason("shelf_full")]
 	if not s.oven.is_empty():
 		return ["", t("Fırında pişiyor", "Baking") + "   ·   " + seconds(s.oven.left)]
@@ -250,7 +258,7 @@ func hint(sim) -> Array:
 	if s.phase == "prep" and sim.bulk_pending() and s.menu.pogaca:
 		return ["counter",t("Açılış için kafe siparişini kontrol et.", "Check the café order before opening.")]
 	if s.phase == "prep" and (s.shelf.simit+s.shelf.loaf>0 or (s.pastry_unlocked and s.shelf.pogaca>0)):
-		return ["", t("Menüye raftaki ürünü ekle.", "Add a stocked product to the menu.")]
+		return ["", t("Kasayı ve siparişleri kontrol et.", "Check the till and your orders.")]
 	if s.phase == "open" and s.queue.is_empty() and s.shelf[wanted] > 0:
 		if not s.unlocked and s.sold.loaf > 0: return ["", progress(s)]
 		return ["", reason("no_customer")]

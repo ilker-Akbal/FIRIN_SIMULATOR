@@ -13,6 +13,7 @@ var consent_started := false
 var ads_allowed := false
 var needs_privacy := false
 var placement := {}
+var banner_state := ""
 var in_slot := false
 var attempt := ""
 var offer_id := ""
@@ -58,10 +59,10 @@ func enter(card: String):
 		if not consent_started and not suspended and game.hud.modal != card:
 			consent_started = true
 			_send({"type":"consent"})
-		if card == "market" and game.hud.modal != card and not querying:
-			load_prices()
 	else:
 		_hide_banner()
+	if card == "market" and game.hud.modal != card and not querying:
+		load_prices()
 	if card == "market" and game.hud.modal != card and activity == "":
 		status = ""
 
@@ -79,6 +80,7 @@ func reserve() -> float:
 func _hide_banner():
 	if placement.is_empty(): return
 	placement = {}
+	banner_state = ""
 	_send({"type":"banner","show":false})
 
 func _banner():
@@ -92,6 +94,7 @@ func _banner():
 	var next := {"type":"banner","show":true,"width":rect.size.x,"height":rect.size.y,"x":rect.position.x,"y":rect.position.y}
 	if next != placement:
 		placement = next
+		banner_state = "loading"
 		_send(next)
 
 func request(action: String, product := ""):
@@ -120,9 +123,10 @@ func request(action: String, product := ""):
 	_send(msg)
 
 func _refresh():
+	var was_native: bool = game.pause.native
 	game.pause.native = overlay or activity != ""
 	_banner()
-	game.skip_step = true
+	if was_native and not game.pause.native: game.skip_step = true
 	var hud = game.hud
 	if hud.modal in ["market","report","task","district"]:
 		hud.redraw_card()
@@ -198,6 +202,9 @@ func _receive(raw: String):
 				_send({"type":"finish","token":token})
 				status = "success"
 			if activity == "buy": activity = ""
+		"banner_state":
+			if placement.is_empty() or event.get("status") not in ["visible","failed","size"]: return
+			banner_state = event.status
 		"ads":
 			ads_allowed = event.get("allowed",false)
 			needs_privacy = event.get("privacy",false)

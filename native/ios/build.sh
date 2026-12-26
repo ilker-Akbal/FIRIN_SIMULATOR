@@ -22,7 +22,7 @@ run_godot() {
 if [[ "$1" == prepare ]]; then
     [[ "$MODE" == unsigned || "$MODE" == archive || "$MODE" == testflight ]]
     if [[ "$MODE" != unsigned ]]; then
-        [[ "$TEST_ADS_VERIFIED" == true && "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}$ ]] ||
+        [[ "$TEST_ADS_VERIFIED" == true && "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}$ && "$BUILD_NUMBER" -ge 2 ]] ||
             { echo "Confirm test traffic and an unused build number first."; exit 1; }
     fi
     if [[ "$MODE" == unsigned && "$SIMULATOR" == true ]]; then
@@ -34,9 +34,14 @@ if [[ "$1" == prepare ]]; then
     xcodebuild -version
     ios_sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
     echo "iPhoneOS SDK $ios_sdk at $(xcrun --sdk iphoneos --show-sdk-path)"
-    [[ "$ios_sdk" == 26.* ]]
     if [[ "$MODE" == unsigned && "$SIMULATOR" == true ]]; then
+        # The 4.7.2 template contains only an Intel simulator slice.
+        [[ "$ios_sdk" == 26.* ]]
         xcrun simctl list runtimes
+    else
+        [[ "$(xcodebuild -version | awk 'NR==1 {print int($2)}')" -ge 27 ]]
+        [[ "$ios_sdk" =~ ^[0-9]+\. && "${ios_sdk%%.*}" -ge 27 ]] ||
+            { echo "ITMS-90725: device archives require SDK 27 or newer"; exit 1; }
     fi
     mkdir -p "$game" "$xcode" "$packages" "$output"
     cd "$temp"
@@ -73,7 +78,7 @@ if [[ "$1" == prepare ]]; then
     xcodebuild -create-xcframework "${libs[@]}" -output "$game/FirinStore.xcframework"
     run_godot --import
     run_godot --export-release iOS "$xcode/Firin.ipa"
-    args=(--number "${BUILD_NUMBER:-1}")
+    args=(--number "${BUILD_NUMBER:-2}")
     if [[ "$MODE" != unsigned ]]; then args+=(--signed --verified-test-traffic); fi
     python3 "$native/prepare.py" "$xcode" "${args[@]}"
     plutil -lint "$xcode/Firin/Firin-Info.plist" "$xcode/PrivacyInfo.xcprivacy"
@@ -100,6 +105,12 @@ elif [[ "$1" == archive ]]; then
         -archivePath "$archive" "${args[@]}" archive
     app="$archive/Products/Applications/Firin.app"
     test -f "$app/Firin.pck"
+    if [[ "$MODE" != unsigned || "$SIMULATOR" != true ]]; then
+        sdk_name="$(plutil -extract DTSDKName raw "$app/Info.plist")"
+        [[ "$sdk_name" =~ ^iphoneos([0-9]+)\. && "${BASH_REMATCH[1]}" -ge 27 ]] ||
+            { echo "Unexpected archive SDK $sdk_name"; exit 1; }
+        echo "Verified archive SDK $sdk_name"
+    fi
     cmp "$xcode/ThirdPartyLicenses.txt" "$app/ThirdPartyLicenses.txt"
     test -f "$app/PrivacyInfo.xcprivacy"
     test -f "$app/FirinGoogleMobileAdsPrivacy.bundle/PrivacyInfo.xcprivacy"
@@ -107,7 +118,7 @@ elif [[ "$1" == archive ]]; then
     test "$(xcrun lipo -archs "$app/Firin")" = "arm64"
     test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.firinsimulator.bakery
     test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 1.0.0
-    test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "${BUILD_NUMBER:-1}"
+    test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "${BUILD_NUMBER:-2}"
     test -z "$(find "$archive" \( -name '*.xcframework' -o -name '*.a' -o -iname '*.p12' -o -iname '*.p8' -o -iname '*.key' -o -iname '*.pem' -o -iname '*password*' -o -iname 'bakery.json*' -o -iname '*ios_capture*' \) -print)"
     python3 - "$app/Firin.pck" <<'PY'
 from pathlib import Path
@@ -143,6 +154,11 @@ with zipfile.ZipFile(sys.argv[2]) as ipa:
     if (info["CFBundleIdentifier"], info["CFBundleShortVersionString"], info["CFBundleVersion"]) != (
             BUNDLE, "1.0.0", sys.argv[3]):
         raise SystemExit("Unexpected IPA identity or version")
+    sdk = info.get("DTSDKName", "")
+    if (not sdk.startswith("iphoneos") or int(sdk.removeprefix("iphoneos").split(".")[0]) < 27
+            or int(info.get("DTXcode", "0")) < 2700 or info.get("MinimumOSVersion") != "15.0"):
+        raise SystemExit("Unexpected iOS SDK, Xcode or minimum OS in exported IPA")
+    print("IPA", sdk, "Xcode", info["DTXcode"], "minimum iOS", info["MinimumOSVersion"])
     if (info["GADApplicationIdentifier"], info["FirinBannerUnit"], info["FirinRewardedUnit"]) != ids(True):
         raise SystemExit("Unexpected IPA ad units")
     if any(p.lower().endswith((".p12", ".p8", ".pem", ".key", ".bak", "bakery.json", "qa.pck"))

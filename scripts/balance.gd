@@ -24,8 +24,8 @@ const RECIPES := {
 
 const PASTRY := RECIPES.pogaca
 const BULK_PRICE := 66
-const BULK_UNLOCK := 90
-const PASTRY_UNLOCK := 150
+const BULK_UNLOCK := 12
+const PASTRY_UNLOCK := 60
 const BUSY_UNLOCK := 180
 const PROMOTION := 12
 const BUSY_CAP := 24
@@ -38,22 +38,32 @@ const BUSY_POTENTIAL := {
 	"pogaca": [8, 8, 24]
 }
 
-const INITIAL_CASH := 100
+const INITIAL_CASH := 72
 const INITIAL_STOCK := {"flour": 2, "yeast": 2, "sesame": 0, "butter": 0}
 const SHIFT := 240.0
 const EXPENSE := 12
 const PATIENCE := 45.0
-const UNLOCK := 24
+const UNLOCK := 12
 const EXPAND := 6
 const UPGRADE := 160
-const OVEN_UNLOCK := 120
+const OVEN_UNLOCK := 72
 const OVEN_PRICE := 240
 const OVEN_SAVING := 6
 const BASE_CAPACITY := 12
 const NEW_CAPACITY := 18
 const LABOR := 24
-const CASHIER_UNLOCK := 60
+const CASHIER_UNLOCK := 36
 const WAGE := 18
+const ASSISTANT_WAGE := 24
+const TRANSFER := 2.8
+const WHOLESALE := 3
+const REBATE := 6
+const INVESTMENTS := {
+	"shoes": {"cost": 65, "sales": 12},
+	"mixer": {"cost": 110, "sales": 24},
+	"hire_cashier": {"cost": 125, "sales": CASHIER_UNLOCK},
+	"hire_assistant": {"cost": 300, "sales": 108}
+}
 const SERVICE := 2.0
 
 const PROFILE_DAY := 4
@@ -107,6 +117,10 @@ const WORK := {"sell": 0.8, "buy": 1.1, "upgrade": 1.3}
 
 static func recipe(key: String) -> Dictionary:
 	return RECIPES[key]
+
+
+static func prep_time(key: String, mixer: bool) -> float:
+	return recipe(key).prep * (0.75 if mixer else 1.0)
 
 
 static func bake_time(key: String, upgraded: bool) -> float:

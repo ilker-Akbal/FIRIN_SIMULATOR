@@ -1,3 +1,63 @@
+# Günışığı Fırını · 1.0.0-rc3
+
+Bu dal Build 1 sonrasındaki oynanış değişikliklerini içerir. **TestFlight’a yeni bir sürüm yüklenmedi.** Yerel çalıştırma için Godot’ta bu klasördeki `project.godot` dosyasını açın ve F5'e basın. İmzalı aday için Apple tarafında kullanılmamış bir derleme numarası seçin.
+
+## İlk günler
+
+1. İlk oyunda 72 para ve iki tepsi somun için un ve maya hazırdır. Kısa rehber tezgâh, fırın, raf ve kasa sırasını gösterir. İlk tepsiyi rafa koyduğunuzda dükkân açılır. İlk müşterileri karşılarken ikinci tepsiyi hazırlayın.
+2. **Tarifler** ekranında kalan siparişleri ve kilitli tariflerin koşullarını kontrol edin. Açık tarifler sonraki hazırlıkta otomatik olarak talebe girer. Tarifin üzerine dokunarak tezgâha geçin. Bir vardiya açıldıktan sonra müşteri listesi sabit kalır.
+3. **Görevler** üzerinden mahalle siparişlerini inceleyin. 12 normal satıştan sonraki hazırlıkta İlk Komşu açılır. Her gün bir dış iş alabilirsiniz. Kafe teklifi kasadadır. İlk üç mahalle görevi ücretsizdir. Okul, Atölye ve Buluşma için kalıcı paket gerekir.
+4. **Depo** içinde mahalle bakkalı tek tepsinin eksiklerini tamamlar. Değirmen üç tam tepsilik malzemeyi toplam 6 para indirimle satar. Un ve maya tüm tariflerde ortaktır. Fırıncı aldığı malzemeyi kasayla taşır.
+5. **Satış rafı → Üretim planı** açık sipariş, raf ve başlamış üretim miktarlarını gösterir. Küçük rafta üç ürün varsa ilk müşteriler bir tepsiye yer açmak için raftaki ürünleri ister. Toplam sipariş sayısı değişmez.
+6. Gün sonunda rafta, fırında veya taşınırken kalan pişmiş ürünler imha edilir. Malzemeler ve henüz pişmemiş üretim ertesi güne kalır. Fire, ürün maliyetiyle kârdan düşer. Kasadan ikinci kez para alınmaz. Tedarikçi indirimi alım gününde ayrı görünür.
+
+Oyun içi bilgi kartları, görevler, mağaza ve yönetim ekranları açıkken zaman geçer. Duraklatma düğmesiyle süreyi durdurabilirsiniz. Uygulama odağı kaybettiğinde, arka plana geçtiğinde ve sistem satın alma, onay veya reklam pencerelerinde otomatik koruma devam eder.
+
+## İşletme ve ekip
+
+| Seçenek | Açılma koşulu | Tek seferlik bedel | Etki |
+| --- | --- | ---: | --- |
+| Simit | 12 somun | 0 | Ertesi gün karışık siparişler |
+| Fırıncı ayakkabısı | 12 normal satış | 65 | Yürüme ve taşıma hızı %25 artar |
+| Mikser | 24 normal satış | 110 | Tezgâh süresi %25 kısalır |
+| Büyük raf | 6 simit | 160 | Kapasite 12’den 18’e çıkar |
+| Kasiyer | 36 normal satış | 125 | Çalıştığı vardiyada 18 maaşla satışları yapar |
+| Poğaça | 60 normal satış | 0 | Ertesi gün normal siparişlere katılır |
+| Fırın | 72 normal satış | 240 | Tepsi başına 6 saniye kazandırır |
+| Raf çırağı | 108 normal satış ve kasiyer | 300 | Çalıştığı vardiyada 24 maaşla uygun tepsileri rafa taşır |
+| Dükkân görünümü | 180 normal satış | 240 | İlk ücretli dekorla müşteri sabrı kalıcı olarak 5 saniye uzar. İkinci alım süreyi tekrar artırmaz |
+
+İşe alım ve vardiya seçimi **Ekip** ekranındadır. Hazırlıkta izin verebilirsiniz. Maaşlar sadece açılış gerçekleştiğinde, çalışan başına bir kez kesilir. Yoğun gün seçeneği 180 normal satıştan sonraki hazırlıkta Tarifler ekranına gelir. Ustalık ve Mahalle Defteri, açıldıklarında Görevler ekranındadır.
+
+## Mağaza ve reklamlar
+
+Mağaza ana ekrandan açılır. Kalıcı ürünler, yerelleştirilmiş fiyatlar ve satın alımları geri yükleme burada yer alır. İkinci günden itibaren banner için yalnız mağaza ve kapanışta alan ayrılır. Banner kaldırma hakkı bu alanı kaldırır. Ödüllü reklam isteğe bağlıdır. Satışlı bir kapanıştan sonra satış sayısı kadar, en fazla 24 para teklifi mağazanın üstündedir. Bekleyen teklif tüketilmeden yenisi oluşturulmaz. Kapatma tek başına ödeme sağlamaz.
+
+iOS tarafında banner yüklenemediğinde veya alana sığmadığında mağaza nedenini gösterir. SDK yanıtı, izin, bağlantı ve reklam sunumu ayrıca cihazda doğrulanmalıdır. Gerçek hesap ve cihaz bilgilerini hata raporuna eklemeyin.
+
+## Kayıt ve kontrol
+
+Şema 10, şema 9’daki ürün haklarını, beceri rozetini, görünümleri ve açılmış vardiyanın siparişlerini korur. Eski kapanıştaki stok geçmişe dönük imha edilmez. Önceki kayıtta seçilmiş kasiyer için yeniden işe alım ödemesi istenmez. Eski kaydı bu sürümle ilk kez açmadan önce ayrı bir test kopyası alın. Şema 10’u Build 1’e geri yazmayın.
+
+```sh
+godot --headless --import
+godot --headless --resolution 1280x720 --script tests/build2.gd
+godot --headless --resolution 1560x720 --script tests/ios_headless.gd
+```
+
+İlk komut kaynakları içe aktarır. İlk test 13 günlük oyun akışını, küçük rafı, fireyi, ücretleri, kartları, yerleşimi, eski kayıtları ve 24 satışla 6 kafe tesliminin aynı gün yapılmasını sınar. İkinci test iOS deneme akışını masaüstünde taklit sağlayıcıyla çalıştırır. Önceki sürüm testleri eski menü, bekleme ve stok kurallarının tarihsel örnekleridir.
+
+## iOS doğrulama sırası
+
+- [Apple’ın uygulama gönderme koşulları](https://developer.apple.com/app-store/submitting/) uyarınca cihaz arşivi için Xcode 27 ve iOS SDK 27 veya üzeri gerekir. Bu dal [xcode-27 çalıştırıcısında](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) Xcode 27.2 seçer. Hedef iOS 15.0 olarak kalır. Önce imzasız cihaz arşiviyle deneyin. İş akışında `mode=unsigned` ve `simulator=false` seçin.
+- Intel simülatör paketi yalnız uyumluluk testi için eski 26.x araç zincirini kullanır. İmzalı arşiv ve IPA ayrı denetlenir. Simülatör testi Xcode 27 cihaz testinin yerini tutmaz. İmzalı çalışma sadece önceden yetkilendirilmiş sürüm dalında mümkündür.
+- Kişisel TestFlight öncesi doğru AdMob test uygulaması veya test cihazı ayarını doğrulayın. Canlı reklam tıklamayın. Hem banner sahibi olmayan testçide gösterimi hem banner kaldırma hakkı olan kullanıcıda gizlenmesini, erken kapatma ile kazanılmış ödülü ve StoreKit geri yüklemeyi kontrol edin. Yeni bir mağaza gönderimi veya herkese açık yayın bu dalın kapsamında yoktur.
+
+---
+
+<details>
+<summary>Build 1 ve daha eski sürümlerin arşivi. Aşağıdaki menü, kayıt ve test kuralları RC3 öncesine aittir.</summary>
+
 # Fırın Simülatörü · 1.0.0-rc2
 
 Günışığı Fırını’nda bir tepsi somun hazırlayıp satışa çıkarın. Normal satışlarda toplam 24 somuna ulaştığınızda simit açılır. Altı simit sattıktan sonra hazırlık aşamasında rafı genişletebilirsiniz. Dördüncü günden itibaren talebe göre menünüzü planlayabilir, toplam 60 satıştan sonra kasayı bir vardiyalığına kasiyere bırakabilirsiniz. **90 normal satıştan sonra** komşu kafeye altı poğaça hazırlamak için kasadaki günlük teklifi inceleyebilirsiniz. **120 normal satışta** kalıcı fırın geliştirmesi açılır. **150 normal satıştan sonraki ilk hazırlıkta** poğaçayı günlük menüye kendiniz ekleyebilirsiniz. **180 normal satıştan sonraki ilk hazırlıkta** mahalleye duyuru yaparak Yoğun gün seçebilirsiniz.
@@ -589,3 +649,5 @@ $motor = 'C:\Dev\Godot\Godot_v4.7.2-stable_win64_console.exe'
 & $motor --headless --path . --export-release "Windows Desktop"
 & $motor --headless --path . --export-debug Android
 ```
+
+</details>

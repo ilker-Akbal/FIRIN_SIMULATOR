@@ -614,6 +614,7 @@ func sync(s: Dictionary, preview := "") -> void:
 	if _fire.visible:
 		_fire.scale.y = 0.945 + 0.061 * sin(left * 12.6)
 	var hidden: String = s.job.from if s.job.get("stage") == "carry" else ""
+	if s.get("transfer",0.0) > 0: hidden = "oven"
 	for station in ["bench", "oven"]:
 		var batch: Dictionary = s[station]
 		var show_batch: bool = batch.get("left", 1.0) <= 0.0 and hidden != station

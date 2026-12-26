@@ -70,6 +70,21 @@ static func preview(s: Dictionary) -> Array:
 				if score[k] > score[next]: next = k
 			plan.append(recipes[next])
 			score[next] -= total
+	# On a full two-tray display let the baker make room for the third
+	# recipe. Only change the order, never the quotas or an open shift.
+	if not s.upgraded and s.menu.pogaca and s.menu.simit and s.menu.loaf:
+		var room_needed: int = s.shelf.loaf + s.shelf.simit + s.shelf.pogaca + B.BATCH - B.BASE_CAPACITY
+		if room_needed > 0:
+			var front := []
+			var later := []
+			var stock: Dictionary = s.shelf.duplicate()
+			for key in plan:
+				if front.size() < room_needed and stock[key] > 0:
+					front.append(key)
+					stock[key] -= 1
+				else:
+					later.append(key)
+			plan = front + later
 	plan.make_read_only()
 	return plan
 
@@ -107,7 +122,8 @@ static func admit(s: Dictionary) -> bool:
 		return false
 	var recipe: String = plan[s.arrived]
 	s.arrived += 1
-	s.queue.append({"recipe": recipe, "left": B.PATIENCE, "id": s.arrived})
+	var patience := B.PATIENCE + (5.0 if s.owned_looks.size() > 1 else 0.0)
+	s.queue.append({"recipe": recipe, "left": patience, "id": s.arrived})
 	s.arrival = s.interval
 	return true
 

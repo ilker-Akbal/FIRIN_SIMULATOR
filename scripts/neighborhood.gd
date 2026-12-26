@@ -49,17 +49,17 @@ const BOOK := {
 		"hint_tr":"İki Durak’ı seç. Aynı gün 6 satıştan sonra somunları, 12 satıştan sonra simitleri teslim et.",
 		"hint_en":"Choose Two Stops. Deliver the loaves after 6 sales and the simit after 12 on the same day."},
 	"profiles":{"tr":"Mahallenin favorileri", "en":"Local favorites", "total":2,
-		"hint_tr":"İki farklı ağırlıklı profilde günün favorisini menüye al. Her birinde o üründen en az 14 adet sat.",
-		"hint_en":"On two different product-focused days, put the favorite on the menu and sell at least 14 of it."},
+		"hint_tr":"İki farklı günde, günün favorisi olan iki farklı üründen en az 11’er adet sat.",
+		"hint_en":"Sell at least 11 of the day’s favorite on two days with different favorites."},
 	"trio":{"tr":"Dengeli tezgâh", "en":"Balanced counter", "total":18,
-		"hint_tr":"Dengeli bir Normal günde üç ürünü seç ve her birinden 6 adet sat.",
-		"hint_en":"On a balanced Normal day, select all three products and sell 6 of each."},
+		"hint_tr":"Dengeli bir Normal günde her üründen 6 adet sat.",
+		"hint_en":"On a balanced Normal day, sell 6 of each product."},
 	"refill":{"tr":"Raf hep hazır", "en":"Always stocked", "total":2,
-		"hint_tr":"En az 12 siparişlik menü seç. Vardiyada rafa bir tepsi ekle ve tüm normal siparişleri karşıla.",
+		"hint_tr":"En az 12 siparişli bir günde vardiya sırasında rafa bir tepsi ekle ve tüm normal siparişleri karşıla.",
 		"hint_en":"Plan for at least 12 orders. Restock a tray during the shift and fulfill all regular orders."},
 	"busy":{"tr":"Hareketli sokak", "en":"Bustling street", "total":24,
-		"hint_tr":"Yoğun günü seç. Menüde 24 sipariş planla ve hepsini karşıla.",
-		"hint_en":"Choose a Busy day. Plan a menu for 24 orders and serve them all."}
+		"hint_tr":"Yoğun günü seç ve 24 siparişin hepsini karşıla.",
+		"hint_en":"Choose a Busy day. Serve all 24 orders."}
 }
 
 
@@ -74,6 +74,7 @@ static func minimum(id: String) -> int:
 
 
 static func requirements(s: Dictionary, id: String, demand: int) -> String:
+	if id != "F1" and not s.unlocked: return "need_simit"
 	if id[0] in ["G", "W"] and not s.pastry_unlocked: return "order_pastry"
 	if id[0] == "G":
 		if not s.upgraded: return "order_shelf"
@@ -137,7 +138,7 @@ static func book_progress(s: Dictionary, id: String) -> int:
 static func check_book(s: Dictionary, delivered := false) -> bool:
 	if s.book == "": return false
 	if s.book == "profiles" and s.profile in B.RECIPES and s.profile not in s.book_profiles:
-		if s.daily[s.profile] >= 14:
+		if s.daily[s.profile] >= 11:
 			s.book_profiles.append(s.profile)
 	if s.book == "free":
 		if not delivered or s.order.id[0] != "F": return false
