@@ -177,7 +177,7 @@ final class Ads {
         }
         AdSize size = fittingSize(area);
         if (size == null) {
-            FirinStore.log("no adaptive size fits " + area.width() + "x" + area.height());
+            FirinStore.log("no banner size fits " + area.width() + "x" + area.height());
             bridge.send("banner_state", "status", "size");
             return;
         }
@@ -196,7 +196,7 @@ final class Ads {
                 if (banner != view || !bridge.visible() || !canRequest()) return;
                 view.setVisibility(View.VISIBLE);
                 bridge.send("banner_state", "status", "visible");
-                FirinStore.log("adaptive banner loaded " + width + "x" + height);
+                FirinStore.log("banner loaded " + width + "x" + height);
             }
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 if (banner != view) return;
@@ -210,20 +210,13 @@ final class Ads {
         view.loadAd(new AdRequest.Builder().build());
     }
 
-    @SuppressWarnings("deprecation")
     private AdSize fittingSize(Rect area) {
         int dp = (int)(area.width() / host.getResources().getDisplayMetrics().density);
         if (dp < 320) return null;
         AdSize large = AdSize.getLargeAnchoredAdaptiveBannerAdSize(host, dp);
         if (fits(large, area)) return large;
-        // The large format can need 20% of the screen. A compact reserved slot
-        // uses GMA's standard anchored format instead of covering the controls.
-        for (int candidate = dp; candidate >= 320; candidate = Math.max(320, candidate - 32)) {
-            AdSize size = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(host, candidate);
-            if (fits(size, area)) return size;
-            if (candidate == 320) break;
-        }
-        return null;
+        // Match iOS in compact slots. Never cover controls with a clipped banner.
+        return fits(AdSize.BANNER, area) ? AdSize.BANNER : null;
     }
 
     private boolean fits(AdSize size, Rect area) {
