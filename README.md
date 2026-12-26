@@ -1,5 +1,7 @@
 # Günışığı Fırını · 1.0.0-rc3
 
+**26 Aralık 2026 · TestFlight 1.0.0 (2)** yalnız kişisel iç testte. Build 1 korundu. [iOS paket ve test sonuçları](docs/ios.md) · [Android doğrulaması](docs/android.md). App Review gönderimi ve halka açık yayın yapılmadı.
+
 Build 2 ilk iki tepsiyi, karma siparişleri ve canlı yönetim ekranlarını bir araya getiriyor. Yerel çalıştırma için Godot 4.7.2’de `project.godot` dosyasını açın ve F5'e basın. Windows paketi `artifacts/builds/Firin-1.0.0-rc3.exe`, Android test paketi `artifacts/builds/Firin-1.0.0-rc3-debug.apk` (15).
 
 ## İlk günler

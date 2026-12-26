@@ -2,6 +2,12 @@
 
 ## RC3 · 1.0.0 (2)
 
+26 Aralık 2026 · [İmzalı kaynak](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/561d3be9f68cfb16c50bfb59daea7d0cb48d5e73) · [Arşiv, imza ve yükleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51991228364) · [TestFlight](https://appstoreconnect.apple.com/apps/6851883701/testflight/ios)
+
+Apple yüklemeyi uyarısız `COMPLETE`, Build 2’yi `VALID`, `INTERNAL_ONLY` ve `IN_BETA_TESTING` olarak doğruladı. Türkçe ve İngilizce test notları eklendi. Yalnız mevcut kişisel grup bağlı. Build 1 de geçerli ve aynı grupta. Otomatik dağıtım, harici ve doğrudan testçi ataması yok. Uygulama taslakta, yayın manuel. App Review gönderimi yapılmadı. Build 2’nin fiziksel cihaza kurulması henüz doğrulanmadı.
+
+İmzalı arşiv ve IPA için `DTSDKName=iphoneos27.2`, `DTXcode=2720`, `MinimumOSVersion=15.0`, sürüm 1.0.0 ve build 2 doğrulandı. İç test tanısı IPA’da etkin. İmza, dağıtım profili, paket kimliği ve reklam birimleri denetlendi. İmzalı dosya herkese açık iş akışı çıktısı olarak saklanmadı. IPA SHA-256 değeri `4af9dd94308dc0449cd812c04975ed8e02dbe118de88d8b6f81fcee7bb413987`.
+
 Oyun ve köprü kaynağı `c28ee8c`. [İmzasız ARM64 cihaz arşivi](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51978648586) Xcode 27.2 (27B52) ve Godot 4.7.2 ile geçti. Cihaz arşivinde `DTSDKName=iphoneos27.2`, `DTXcode=2720` ve `MinimumOSVersion=15.0` denetleniyor. Google Mobile Ads 13.13.0, UMP 3.1.0, StoreKit 2 ve GDExtension birlikte derlendi. Simülatör işlerinde kullanılan Xcode 26.3 ile cihaz arşivi üretilmiyor.
 
 | iOS 26.2 simülatörü | Doğrulama |
@@ -12,6 +18,7 @@ Oyun ve köprü kaynağı `c28ee8c`. [İmzasız ARM64 cihaz arşivi](https://git
 | [iPhone SE · ödüllü reklam](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51978653023/job/160712723606) | Google demo biriminden yükleme, gösterim ve kazanma olayları. Reklam bağlantısına dokunulmadı. |
 | [iPhone SE · geri yükleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51978653023/job/160712723597) | Oturum açmadan sistem penceresi iptal edildi, hak verilmedi, serbest oyuna dönüldü. |
 | [iPhone SE · satın alma](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51985060563/job/160744944101) | İlk denemelerde test sürücüsü gecikti. Son denemede XCTest yalnızca tanıdığı İptal düğmesine dokundu. StoreKit `cancelled` döndürdü, hak verilmedi ve oyuna dönüldü. |
+| [StoreKit yerel katalog · iptal ve haklar](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51989916669) | İki test geçti. İptal işlemi ayrıca StoreKit’in hata simülasyonuyla doğrulandı. |
 
 İlk çoklu çalışmanın tümü başarılı değildi. Çalıştırıcı beklerken iptal edilen cihazlar için kaynak eşitliği kontrol edilerek aynı simülatör paketi tekrar kullanıldı. Simülatörün yazılımsal çiziminde yalnız geçici kopyada 3B çözünürlük düşürüldü. Masaüstü sağlayıcısı kontrolleri ile Google demo birimlerinden gelen olaylar ayrı tutuldu. [Xcode yerel StoreKit testi](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51979554370) iki ürünü satın aldı, köprüyü yeniden başlattı, `AppStore.sync` ile hakları kontrol etti ve her iki iadenin doğru ürünü kaldırdığını doğruladı. Bu testte yerel ürün dosyası kullanıldı.
 
