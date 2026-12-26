@@ -1,5 +1,5 @@
-"""Firin iOS 1.0.0. Check distribution and fill review media for Build 5.
-No submission, publishing, contacts, price or deletion endpoint is used.
+"""Firin iOS 1.0.0. Check distribution and prepare the Build 5 review draft.
+The draft can be assembled but never sent, published, cancelled or deleted here.
 """
 import base64
 import hashlib
@@ -50,6 +50,8 @@ def token():
 
 def api(path, method='GET', data=None, missing=False):
     assert path.startswith('/v1/') or path.startswith('/v2/')
+    if method=='PATCH' and not path.startswith(('/v1/appScreenshots/','/v1/inAppPurchaseAppStoreReviewScreenshots/')):
+        raise RuntimeError('Only asset uploads can be committed')
     req = Request(ASC + path, data=None if data is None else json.dumps({"data":data}).encode(),
                   method=method, headers={"Authorization":"Bearer "+token(), "Content-Type":"application/json"})
     for n in range(4):
@@ -64,7 +66,13 @@ def api(path, method='GET', data=None, missing=False):
             print(method,path.split('?')[0],e.code)
             try:
                 for error in json.load(e)['errors'][:3]:
-                    print(error.get('code'),str(error.get('source',{}))[:100])
+                    message=str(error.get('detail','')).lower()
+                    print(error.get('code'),str(error.get('source',{}))[:100],
+                          [s for s in ('privacy','data use','age rating','tax','localization','contact','in-app purchase',
+                                       'screenshot','required','draft','version','app review','agreement') if s in message])
+                    for child in (error.get('meta') or {}).get('associatedErrors',{}).values():
+                        if isinstance(child,list):
+                            print([c.get('code') for c in child if isinstance(c,dict)][:8])
             except (ValueError,KeyError): pass
             raise RuntimeError('Apple metadata request failed') from None
 
@@ -151,7 +159,7 @@ def verify():
     if len(versions)!=1: raise RuntimeError('Unexpected app versions')
     a=versions[0]['attributes']
     print('iOS',a['versionString'],a.get('appStoreState'),a['releaseType'])
-    if a['releaseType']!='MANUAL' or a['appStoreState']!='PREPARE_FOR_SUBMISSION':
+    if a['releaseType']!='MANUAL' or a['appStoreState'] not in ('PREPARE_FOR_SUBMISSION','READY_FOR_REVIEW'):
         raise RuntimeError('Only the manual draft may be updated')
     build=api('/v1/appStoreVersions/'+versions[0]['id']+'/build')
     if build['id']!='de0f586a-007f-4a6b-a2bc-b3b8f4798d82' or build['attributes']['version']!='5' or build['attributes']['processingState']!='VALID':
@@ -168,7 +176,7 @@ def verify():
         values=loc['attributes']
         required=('description','supportUrl','keywords')
         print('Listing',values['locale'],'missing',[key for key in required if not values.get(key)])
-    return locales
+    return versions[0],locales
 
 
 def products(root,write):
@@ -184,6 +192,7 @@ def products(root,write):
 
 
 def storefront(root,locales,write):
+    ready=True
     for loc in locales:
         lang=LANG[loc['attributes']['locale']]
         sets=api('/v1/appStoreVersionLocalizations/'+loc['id']+'/appScreenshotSets')
@@ -193,6 +202,7 @@ def storefront(root,locales,write):
                 current=reserve('appScreenshotSets',{'screenshotDisplayType':display},'appStoreVersionLocalization',loc)
             items=api('/v1/appScreenshotSets/'+current['id']+'/appScreenshots') if current else []
             print(lang,device,len(items),'existing',sum(state(item)=='COMPLETE' for item in items),'ready',flush=True)
+            ready &= len(items)==len(SCREENS) and all(state(item)=='COMPLETE' for item in items)
             if not write: continue
             files=[root/f'{device}-ios-{lang}-{scene}.png' for scene in SCREENS]
             if {v['attributes']['fileName'] for v in items} - {f.name for f in files}:
@@ -200,6 +210,59 @@ def storefront(root,locales,write):
             for path in files:
                 old=next((v for v in items if v['attributes']['fileName']==path.name),None)
                 upload('appScreenshots','appScreenshotSet',current,path,old)
+    return ready
+
+
+def assemble(version):
+    # The item relation is to the draft version, not the numeric IAP identifier.
+    targets={}
+    for product,suffix in PRODUCTS.items():
+        versions=api('/v2/inAppPurchases/'+product+'/versions')
+        pending=[v for v in versions if v['attributes']['state'] in ('PREPARE_FOR_SUBMISSION','READY_FOR_REVIEW')]
+        if len(pending)!=1:
+            raise RuntimeError('Verify draft version for '+suffix)
+        print('Draft product',suffix,pending[0]['attributes']['state'],flush=True)
+        targets[('inAppPurchaseVersions',pending[0]['id'])]=suffix
+    targets[('appStoreVersions',version['id'])]='iOS 1.0.0 (5)'
+
+    requests=api('/v1/apps/'+APP+'/reviewSubmissions')
+    active=[s for s in requests if s['attributes']['state']!='COMPLETE']
+    if active:
+        if len(active)!=1 or active[0]['attributes']['platform']!='IOS' or active[0]['attributes']['state']!='READY_FOR_REVIEW':
+            raise RuntimeError('An unexpected submission exists')
+        draft=active[0]
+    else:
+        draft=reserve('reviewSubmissions',{'platform':'IOS'},'app',{'type':'apps','id':APP})
+    draft_path='/v1/reviewSubmissions/'+draft['id']
+    if draft['attributes']['state']!='READY_FOR_REVIEW':
+        raise RuntimeError('Not an editable review draft')
+    def contents():
+        items=api(draft_path+'/items?include=appStoreVersion,inAppPurchaseVersion')
+        result=set()
+        for item in items:
+            if item['attributes']['state']=='REMOVED': continue
+            links=item['relationships']
+            entry=next((links.get(k,{}).get('data') for k in ('appStoreVersion','inAppPurchaseVersion')
+                        if links.get(k,{}).get('data')),None)
+            if not entry or (entry['type'],entry['id']) not in targets:
+                raise RuntimeError('Unexpected item in draft')
+            result.add((entry['type'],entry['id']))
+        return result
+    before=contents()
+    for target,label in targets.items():
+        if target in before: continue
+        kind,item_id=target
+        print('Adding to draft',label,flush=True)
+        links={'reviewSubmission':{'data':{'type':'reviewSubmissions','id':draft['id']}},
+               kind[:-1]:{'data':{'type':kind,'id':item_id}}}
+        api('/v1/reviewSubmissionItems','POST',{'type':'reviewSubmissionItems','relationships':links})
+    for _ in range(7):
+        present=contents()
+        if present==set(targets): break
+        time.sleep(4)
+    if present!=set(targets):
+        raise RuntimeError('Review draft incomplete')
+    print('Review draft verified',len(present),api(draft_path)['attributes']['state'],flush=True)
 
 
 def prepare(src,dest):
@@ -226,12 +289,15 @@ if __name__=='__main__':
     root=Path('media')
     if mode=='prepare':
         prepare(Path('captures'),root)
-    elif mode in ('inspect','upload'):
+    elif mode in ('inspect','upload','assemble'):
         try:
-            locales=verify()
+            version,locales=verify()
             markets()
             products(root, mode=='upload')
-            storefront(root, locales, mode=='upload')
+            ready=storefront(root, locales, mode=='upload')
+            if mode=='assemble':
+                if not ready: raise RuntimeError('Storefront media incomplete')
+                assemble(version)
             if mode=='upload':
                 products(root,False)
                 storefront(root,locales,False)

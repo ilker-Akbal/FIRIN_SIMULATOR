@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Inspect the manual draft or add verified Build 5 iOS screenshots
+        description: Inspect the manual draft, add screenshots, or group Build 5 and five products without submitting
         type: choice
-        options: [inspect, upload]
+        options: [inspect, upload, assemble]
         default: inspect
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-cryptography python3-pil
       - name: Read only the reviewed device runs for this binary
-        if: github.event_name == 'push' || inputs.mode == 'upload'
+        if: inputs.mode == 'upload'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,5 +52,5 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
-          MEDIA_MODE: ${{ github.event_name == 'push' && 'upload' || inputs.mode }}
+          MEDIA_MODE: ${{ github.event_name == 'push' && 'assemble' || inputs.mode }}
         run: /usr/bin/python3 -I tools/asc_media.py "$MEDIA_MODE"
