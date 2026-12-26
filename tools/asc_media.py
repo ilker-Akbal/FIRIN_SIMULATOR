@@ -1,4 +1,4 @@
-"""Firin iOS 1.0.0. Add verified simulator PNGs to the draft only.
+"""Firin iOS 1.0.0. Check distribution and fill review media for Build 5.
 No submission, publishing, contacts, price or deletion endpoint is used.
 """
 import base64
@@ -21,6 +21,8 @@ PRODUCTS = {'6852543062': 'coins_150', '6852543008': 'coins_500', '6852543069': 
 SCREENS = ('bakery', 'menu', 'plan', 'school')
 DISPLAYS = {'iphone': 'APP_IPHONE_67', 'ipad': 'APP_IPAD_PRO_3GEN_129'}
 LANG = {'tr': 'tr','en-US': 'en'}
+EXCLUDED = set(("AUT BEL BGR HRV CYP CZE DNK EST FIN FRA DEU GRC HUN IRL ITA LVA LTU LUX "
+                "MLT NLD POL PRT ROU SVK SVN ESP SWE CHN VNM JPN TWN IDN BRA").split())
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -119,17 +121,56 @@ def upload(resource, key, parent, path, old):
     raise RuntimeError('Apple asset delivery incomplete')
 
 
+def markets():
+    app=api('/v1/apps/'+APP+'/appAvailabilityV2')
+    if app['attributes']['availableInNewTerritories'] is not False:
+        raise RuntimeError('Unexpected automatic availability')
+    rows=api('/v2/appAvailabilities/'+app['id']+'/territoryAvailabilities?include=territory&limit=200')
+    country={r['relationships']['territory']['data']['id']:r['attributes'] for r in rows}
+    selected={k for k,v in country.items() if v['available']}
+    excluded=set(country)-selected
+    statuses=sorted({s for k in selected for s in country[k].get('contentStatuses') or []})
+    print('Storefronts',len(selected),'excluded',sorted(excluded),'new markets off',statuses,flush=True)
+    if len(selected)!=142 or excluded!=EXCLUDED:
+        raise RuntimeError('Check the application territory selection')
+    for product,suffix in PRODUCTS.items():
+        p=api('/v2/inAppPurchases/'+product+'/inAppPurchaseAvailability')
+        rows=api('/v1/inAppPurchaseAvailabilities/'+p['id']+'/availableTerritories?limit=200')
+        match={x['id'] for x in rows} == selected
+        automatic=p['attributes']['availableInNewTerritories']
+        print(suffix,'markets',len(rows),'match',match,'automatic',automatic,flush=True)
+        if not match or automatic is not False:
+            raise RuntimeError('Check product territory selection')
+
+
 def verify():
-    if api('/v1/apps/'+APP)['attributes']['bundleId']!=BUNDLE: raise RuntimeError('Wrong bundle')
+    app=api('/v1/apps/'+APP)['attributes']
+    if app['bundleId']!=BUNDLE: raise RuntimeError('Wrong bundle')
+    print('Content rights',app.get('contentRightsDeclaration'))
     versions=api('/v1/apps/'+APP+'/appStoreVersions?filter%5Bplatform%5D=IOS&filter%5BversionString%5D=1.0.0')
     if len(versions)!=1: raise RuntimeError('Unexpected app versions')
     a=versions[0]['attributes']
     print('iOS',a['versionString'],a.get('appStoreState'),a['releaseType'])
     if a['releaseType']!='MANUAL' or a['appStoreState']!='PREPARE_FOR_SUBMISSION':
         raise RuntimeError('Only the manual draft may be updated')
+    build=api('/v1/appStoreVersions/'+versions[0]['id']+'/build')
+    if build['id']!='de0f586a-007f-4a6b-a2bc-b3b8f4798d82' or build['attributes']['version']!='5' or build['attributes']['processingState']!='VALID':
+        raise RuntimeError('Expected the valid App Store build 5')
+    print('Selected build 5 VALID',flush=True)
     locales = api('/v1/appStoreVersions/'+versions[0]['id']+'/appStoreVersionLocalizations')
     if {l['attributes']['locale'] for l in locales}!=set(LANG): raise RuntimeError('Verify localizations')
     return locales
+
+
+def rights():
+    path='/v1/apps/'+APP
+    key='contentRightsDeclaration'
+    value='USES_THIRD_PARTY_CONTENT'
+    if api(path)['attributes'].get(key) is None:
+        api(path,'PATCH',dict(type='apps',id=APP,attributes={key:value}))
+    if api(path)['attributes'].get(key)!=value:
+        raise RuntimeError('Check existing content rights declaration')
+    print('Content rights',value,flush=True)
 
 
 def products(root,write):
@@ -187,9 +228,11 @@ if __name__=='__main__':
     root=Path('media')
     if mode=='prepare':
         prepare(Path('captures'),root)
-    elif mode in ('inspect','upload'):
+    elif mode in ('inspect','draft','upload'):
         try:
             locales=verify()
+            markets()
+            if mode=='draft': rights()
             products(root, mode=='upload')
             storefront(root, locales, mode=='upload')
         except HTTPError as err:

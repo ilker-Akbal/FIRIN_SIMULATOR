@@ -1,11 +1,14 @@
 name: Firin App Store media
 on:
+  push:
+    branches: [release/1.0.0-rc2]
+    paths: ['.github/workflows/store-media.yml']
   workflow_dispatch:
     inputs:
       mode:
-        description: Inspect existing media or add the approved iOS 1.0.0 captures
+        description: Inspect the draft, record licensed third-party content, or upload verified screenshots
         type: choice
-        options: [inspect, upload]
+        options: [inspect, draft, upload]
         default: inspect
 
 permissions:
@@ -49,5 +52,5 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
-          MEDIA_MODE: ${{ inputs.mode }}
+          MEDIA_MODE: ${{ github.event_name == 'push' && 'draft' || inputs.mode }}
         run: /usr/bin/python3 -I tools/asc_media.py "$MEDIA_MODE"
