@@ -134,10 +134,11 @@ func currency():
 		press(key)
 		check(c.activity=="buy" and provider.commands.back().product==key,"purchase request "+key)
 		var receipt := {"type":"purchase","product":key,"token":"unique-"+str(cash),"quantity":1}
+		var before_finish: int = provider.count("finish")
 		await send(receipt)
 		cash += Sim.COINS[key]
 		check(sim.s.cash==cash and disk().cash==cash and c.activity=="","credit "+key)
-		check(provider.commands.back().type=="banner" or provider.commands.back().type=="finish","ack after save")
+		check(provider.count("finish")==before_finish+1,"ack after save")
 		await send(receipt)
 		check(sim.s.cash==cash and not c.owned(key) and sim.profit()==profit,"replay is harmless "+key)
 	check(sim.s.coin_receipts.size()==4,"two purchases of the same SKU")
@@ -145,15 +146,26 @@ func currency():
 	await send({"type":"rights","products":["coins_150"],"complete":false})
 	check(not c.owned("coins_150") and sim.s.cash==cash,"restore cannot mint coins")
 	var finished: int = provider.count("finish")
-	game.store.blocked = true
+	var staging := ProjectSettings.globalize_path(game.store.path+".writing")
+	check(DirAccess.make_dir_absolute(staging)==OK,"isolate a disk write failure")
 	var retry := {"type":"purchase","product":"coins_500","token":"retry","quantity":2}
 	await send(retry)
 	check(sim.s.cash==cash and sim.s.coin_receipts.size()==4 and provider.count("finish")==finished,"save failure rolls back")
-	game.store.blocked = false
+	check(DirAccess.remove_absolute(staging)==OK,"restore staging path")
 	await send(retry)
 	check(disk().cash==cash+1000 and provider.count("finish")==finished+1,"unfinished transaction replay")
 	var backup: Dictionary = game.store._read(game.store.path+".bak")
 	check(backup.sim.cash==cash+1000 and backup.sim.coin_receipts.size()==5,"backup includes receipt and balance")
+	var broken := FileAccess.open(game.store.path,FileAccess.WRITE)
+	broken.store_string("interrupted")
+	broken.close()
+	var recovered = Main.Saver.new()
+	recovered.path = game.store.path
+	recovered.load_game(sim)
+	game.store = recovered
+	check(recovered.status=="restored" and sim.s.cash==cash+1000,"recovery preserves credited balance")
+	await send(retry)
+	check(sim.s.cash==cash+1000 and disk().coin_receipts.size()==5,"recovery replay does not pay twice")
 	for bad in [-1,0,1.5,1000,"1"]:
 		await send({"type":"purchase","product":"coins_500","token":"bad","quantity":bad})
 	check(sim.s.cash==cash+1000,"invalid quantities rejected")

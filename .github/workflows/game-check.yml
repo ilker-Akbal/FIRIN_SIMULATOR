@@ -32,7 +32,7 @@ jobs:
       - name: Test saved allowances, transactions, live HUD and migration in isolation
         run: |
           set -euo pipefail
-          for test in monetization store_touch rc3_live rc3_rules build2 ios_headless; do
+          for test in monetization mobile_banner store_touch rc3_live rc3_rules build2 ios_headless; do
             echo "::group::$test"
             log="$RUNNER_TEMP/$test.log"
             XDG_DATA_HOME="$RUNNER_TEMP/data-$test" timeout 90s "$RUNNER_TEMP/$GODOT" --headless --resolution 1560x720 --script "tests/$test.gd" 2>&1 | tee "$log"
