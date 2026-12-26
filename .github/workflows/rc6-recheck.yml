@@ -1,0 +1,55 @@
+name: RC6 simulator follow-up
+on:
+  push:
+    branches: [feature/monetization-4]
+    paths: ['.github/workflows/rc6-recheck.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  simulator:
+    if: github.repository == 'ilker-Akbal/FIRIN_SIMULATOR'
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [reward]
+    runs-on: macos-15-intel
+    timeout-minutes: 48
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Use the original unsigned Build 5 test packages with Google demo units
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source=52018139568
+          sha=777371c44c7480031751aa011379eacb14af79f3
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source" |
+            jq -e --arg sha "$sha" '.head_sha==$sha and .event=="workflow_dispatch" and .path==".github/workflows/ios.yml"' >/dev/null
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- assets scripts project.godot main.tscn export_presets.cfg native/ios ':!native/ios/simulator.py' ':!native/ios/repack_qa.sh' ':!native/ios/run_dialogs.sh'
+          gh run download "$source" -n "simulator-input-$source-1" -D "$RUNNER_TEMP/sim"
+          if ! git diff --quiet "$sha" HEAD -- tests/ios_capture.gd; then
+            bash native/ios/repack_qa.sh
+          fi
+      - name: Check a fresh simulator
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sim"
+          ditto -x -k Firin.app.zip .
+          mkdir qa
+          cp QA.pck qa/
+          python3 "$GITHUB_WORKSPACE/native/ios/simulator.py" "$PWD/Firin.app" "$PWD" "$PWD/qa/QA.pck" "${{ matrix.device }}"
+      - name: Retain simulator evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-simulator-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sim/captures/
+          if-no-files-found: warn
+          retention-days: 14
