@@ -1,10 +1,8 @@
-# Günışığı Fırını · 1.0.0-rc3
+# Günışığı Fırını · 1.0.0-rc4
 
-**26 Aralık 2026 · TestFlight 1.0.0 (2)** yalnız kişisel iç testte. Build 1 korundu. [iOS paket ve test sonuçları](docs/ios.md) · [Android doğrulaması](docs/android.md). App Review gönderimi ve halka açık yayın yapılmadı.
+**26 Aralık 2026 · [TestFlight 1.0.0 (3)](https://appstoreconnect.apple.com/apps/6851883701/testflight/ios)** yalnızca **Firin - Personal QA** iç test grubunda. Build 1 ve 2 korundu. [iOS sonuçları](docs/ios.md) · [Android doğrulaması](docs/android.md). App Review gönderimi veya herkese açık yayın yapılmadı.
 
-Build 2 ilk iki tepsiyi, karma siparişleri ve canlı yönetim ekranlarını bir araya getiriyor. Yerel çalıştırma için Godot 4.7.2’de `project.godot` dosyasını açın ve F5'e basın. Windows paketi `artifacts/builds/Firin-1.0.0-rc3.exe`, Android test paketi `artifacts/builds/Firin-1.0.0-rc3-debug.apk` (15).
-
-**Build 2 sonrasındaki kaynak değişiklikleri** bu dalda. Aşağıdaki sekmeler, kaydırma ve iki ekipman için yeni bir uygulama paketi gerekir. TestFlight 1.0.0 (2) önceki arayüzü kullanır.
+Build 3’te Mahalle Siparişleri listesi düğme üzerinden kaydırılabilir. Mağaza dört sekmeye ayrıldı. İki kalıcı ekipman oyun parasıyla alınır. Windows paketi `artifacts/builds/Firin-1.0.0-rc4.exe`, Android test paketi `artifacts/builds/Firin-1.0.0-rc4-debug.apk` (16). Yerel çalıştırma için Godot 4.7.2’de `project.godot` dosyasını açıp F5’e basın.
 
 ## İlk günler
 
@@ -67,7 +65,9 @@ godot --headless --resolution 1560x720 --script tests/store_touch.gd
 
 İlk komut kaynakları içe aktarır. İlk test 13 günlük oyun akışını, küçük rafı, fireyi, ücretleri, kartları, yerleşimi, eski kayıtları ve 24 satışla 6 kafe tesliminin aynı gün yapılmasını sınar. İkinci test iOS deneme akışını masaüstünde taklit sağlayıcıyla çalıştırır. Önceki sürüm testleri eski menü, bekleme ve stok kurallarının tarihsel örnekleridir.
 
-Yeni `store_touch.gd` testi gerçek arayüze sentetik dokunmalar iletir. Satış sırasında kaydırmayı, sekmeleri, düğme yerleşimini, yatırım sürelerini, şema geçişini ve test sağlayıcısıyla reklam alanını sınar. iOS köprüsü ve fiziksel cihaz için [ayrı deneme adımları](docs/ios.md) vardır.
+RC4 için Godot 4.7.2’de `store_touch.gd` 330/330 ve `rc3_live.gd` 236/236 geçti. Dokunma ve sürükleme, geri yüklemeden sonra ilk görev ve liste konumuna dönüş, eski sekmeden kalan düğmeler, ekipman bedelleri ve süreleri, reklam izni, banner kaldırma ve ödül tekrarları sınandı. Satın alma ve ödül olaylarını test sağlayıcısı üretti.
+
+Build 2 kodunun oluşturduğu yalıtılmış şema 10 kayıtlarıyla şema 11 geçişi, hasarlı kayıttan yedeğe dönüş ve yeniden yükleme 24/24 geçti. Windows EXE ayrı bir profilde 300 kare çalışıp hatasız kapandı. Oyuncu kaydı ve yedeğinin SHA-256 değerleri değişmedi.
 
 RC3 kontrollerinde oyun ve arayüz 1.381/1.381, masaüstü iOS senaryosu 61/61, küçük raf ve kapanış 980/980, canlı kartlar ve deneme sağlayıcısı 236/236 geçti. İlk yedi günlük otomatik rotada kasada sırasıyla 144, 210, 258, 146, 224, 268 ve 177 kaldı. Dördüncü gün büyük raf, yedinci gün kasiyer alındı. Ustalık gününde 24 satış ve 6 kafe teslimiyle 282 gelir, 48 fire maliyeti ve 66 faaliyet kârı doğrulandı. Bu sonuçlar insan oyuncu denemesi içermez.
 

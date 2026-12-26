@@ -1,10 +1,18 @@
 # Günışığı Fırını · iOS 1.0.0
 
-## Build 2 sonrası kontrol
+## RC4 · 1.0.0 (3)
 
-İzin mesajları AdMob üzerinden güncellenir. Yeni mağaza, dokunma, ekipman ve Swift değişiklikleri yeni paket gerektirir. Bu dalda cihaz arşivi ve imzalı test henüz yapılmadı.
+26 Aralık 2026 · [İmzasız cihaz arşivi](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52002835902) · [İmzalı arşiv ve yükleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52003901896) · [Kaynak](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/0b3f178f69a4e7583ea64432afdf6509fd765a71)
 
-1. Godot 4.7.2 ile `tests/store_touch.gd` ve `tests/ios_headless.gd` kontrollerini çalıştırın. İmzasız cihaz arşivini ve simülatör testini yeni kaynaktan üretin.
+Apple yüklemeyi uyarısız tamamladı (`COMPLETE`). Build 3 `VALID` ve `INTERNAL_ONLY`. **Firin - Personal QA** grubunda `IN_BETA_TESTING` durumunda. Türkçe ve İngilizce test notları kaydedildi. Doğrudan testçi, dış grup, inceleme gönderimi veya halka açık yayın yok. Uygulama ve iki ürün aynı 142 bölgede, yeni bölgelere otomatik erişim kapalı. Uygulama taslakta ve yayın manuel.
+
+Her iki cihaz arşivi aynı kaynaktan Xcode 27.2 ve iOS 27.2 SDK ile üretildi. En düşük iOS sürümü 15.0. IPA SHA-256 değeri `183d258a6f36366ec2b228559b16d7359d7ebd741fc2f48987e1c226ce421a5c`. TestFlight paketinde tanı etkin. Elle reklam deneme düğmesi yalnız iç testte, hata durumunda görünebilir. Genel yapılandırmada ve imzasız cihaz arşivinde bu ayar yok. [Büyük uyarlanabilir banner](https://developers.google.com/admob/ios/banner) sığmazsa 320×50 boyutu denenir. O da sığmazsa reklam alanı kaldırılır.
+
+[8cd1fe8 üzerindeki mevcut iPhone 12 simülatör çalışması](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/51998025273) 83/83 geçti. İki ürünün yerel test fiyatları Türkçe ve İngilizce ekranda göründü. İlk demo banner isteği kod 5 ile başarısız oldu, sonraki gösterim başarılıydı. Masaüstü iOS senaryosu aynı kaynakta 61/61 geçti. İmzalı Build 3 henüz fiziksel iPhone’da doğrulanmadı.
+
+## Build 3 için iPhone kontrolü
+
+1. TestFlight’ta 1.0.0 (3) sürümünü güncelleme olarak kurun. Önceki gün, para, ürün hakları ve varsa bekleyen ödülün korunduğunu kontrol edin. Şema 11 kaydıyla Build 2’ye dönmeyin.
 2. Telefonda **Görevler** listesini **İncele** üzerinden sürükleyin. Liste kaymalı ve satır açılmamalı. Kısa dokunmayla satırı açıp geri dönün. Kaydırma konumunu, satış sırasında saati ve 2× hızını kontrol edin.
 3. **Mağaza → Paketler** içinde yerel fiyatları ve edinilen paketi kontrol edin. **Ekipman** alırken sistem ödeme sayfası açılmamalı. **Diğer** içindeki geri yüklemeyi ve gerektiğinde gizlilik seçeneklerini kontrol edin. Genel dağıtım yapılandırması tanı veya elle reklam deneme düğmesi göstermemeli.
 4. Test modunu doğrulayın. İkinci günden itibaren mağazayı açın. İzin akışını tamamlayın. İç testte **Diğer → Reklam tanısı · TEST** son sonuçları gösterir. [UMP istek hatası 4](https://developers.google.com/admob/ios/privacy/api/reference/Enums/UMPRequestErrorCode) bir yapılandırma hatasıdır. `canRequestAds` tek başına bu hatayı geçersiz kılmaz. Eski karar yalnızca güncelleme sırasında ağ hatası oluştuğunda ve UMP bu kararı hâlâ geçerli saydığında kullanılabilir.
@@ -75,9 +83,9 @@ Windows'ta ayrı bir geçici dizinde yapılan kontroller şunlardı.
 | Bileşen | Değer |
 | --- | --- |
 | Uygulama | Günışığı Fırını, `com.firinsimulator.bakery`, takım `4WNJT722WH`, Apple ID `6851883701` |
-| Sürümler | Kaynak `1.0.0-rc2`, Apple pazarlama sürümü `1.0.0`, aday build numarası açıkça girilir |
+| Sürümler | Kaynak `1.0.0-rc4`, Apple pazarlama sürümü `1.0.0`, aday build numarası açıkça girilir |
 | Cihaz | ARM64, yatay iPhone ve iPad, en az iOS 15 |
-| Araçlar | Standart `macos-15` veya simülatörle `macos-15-intel`, Xcode 26.3, iOS 26.2 SDK, Python 3.12, SCons 4.9.1 |
+| Araçlar | Cihaz arşivi için `xcode-27`, Xcode 27.2 ve iOS 27.2 SDK. Intel simülatöründe Xcode 26.3, Python 3.12, SCons 4.9.1 |
 | Oyun motoru | [Godot 4.7.2](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable) ve aynı sürümün iOS şablonu |
 | Godot C++ bağlaması | [godot-cpp 4.5-stable](https://github.com/godotengine/godot-cpp/tree/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77), MIT, yalnızca gerekli API sınıfları |
 | Satın alma | Apple StoreKit 2, iOS SDK içinde |
@@ -97,7 +105,7 @@ gh workflow run ios.yml --ref release/1.0.0-rc2 -f mode=unsigned -f simulator=tr
 1. [build.sh](../native/ios/build.sh) sabitlenmiş arşivleri doğrular. Oyunun yalnız kaynak ve varlıklarını geçici dizine kopyalar. Godot editörü için satın alma işlevi olmayan bir yükleme giriş noktası hazırlar. ARM64 iOS için gerçek C++ köprüsünü ve bağlamaları derleyip statik XCFramework oluşturur.
 2. `application/export_project_only` ile [Godot iOS projesi](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html) oluşturulur. [prepare.py](../native/ios/prepare.py) giriş sembolünü bağlar, statik kitaplığı kaynak klasöründen çıkarır, şema hedefini denetler, Swift kodunu ve gizlilik bildirimlerini ekler. SwiftPM bağımlılıkları sürüm ve commit ile sabittir. Doğrudan Godot menüsünden dışa aktarma, bu adımların tamamını gerçekleştirmez.
 3. `unsigned` cihaz arşivi `Firin-unsigned-demo.xcarchive.zip` adıyla saklanır. `simulator=true` ile standart macOS çalıştırıcılarında iPhone ve iPad ayrı çalışır. İlk kurulumda yalnız oyun paketi, ikincisinde otomasyon için `QA.pck` kullanılır. `simctl` açılışı ve mağazayı sistem arayüzüyle yakalar, ardından Ayarlar’a geçip aynı sürece döner. Test sağlayıcısı yalnız son aşamada devreye girer.
-4. `archive` imzalı arşiv ve IPA üretir. `testflight` ayrıca aynı IPA'yı [App Store Connect'e yükler](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/). Her ikisi de `release/1.0.0-rc2` dalında, doğrulanmış test trafiği ve kullanılmamış pozitif `build_number` ile çalıştırılır. Önayardaki `1` yalnız imzasız deneme için varsayılandır. Yeni yüklemede Apple'da kullanılan son numara kontrol edilip artırılır. İşlem, gruba otomatik dağıtım, inceleme veya genel yayın başlatmaz. Herkese açık iş çıktıları imzasız demo arşivi ve simülatör kanıtlarıyla sınırlıdır. İmzalı IPA ve arşiv GitHub çıktılarında saklanmaz.
+4. `archive` imzalı arşiv ve IPA üretir. `testflight` ayrıca aynı IPA'yı [App Store Connect'e yükler](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/). Her ikisi de `release/1.0.0-rc2` dalında, doğrulanmış test trafiği ve kullanılmamış pozitif `build_number` ile çalıştırılır. Önayardaki `3` yalnız imzasız deneme için varsayılandır. Yeni yüklemede Apple'da kullanılan son numara kontrol edilip artırılır. İşlem, gruba otomatik dağıtım, inceleme veya genel yayın başlatmaz. Herkese açık iş çıktıları imzasız demo arşivi ve simülatör kanıtlarıyla sınırlıdır. İmzalı IPA ve arşiv GitHub çıktılarında saklanmaz.
 
 Simülatörde `target=devices` iki cihazı, `iphone` veya `ipad` tek cihazı, `probe` oturum istemini yeniden üreten ayrı karşılaştırmayı çalıştırır. `cancel` ile `restore` her seferinde oturum açılmamış yeni bir simülatörde sistem iptalini sınar. Geri yükleme denemesi, standart Apple Silicon çalıştırıcıda iPhone SE kullanır. `reuse_run` yalnız aynı dalın önceki imzasız denemesi için kullanılır. İş akışı üretim kaynaklarını karşılaştırır. Otomasyon değişirse yalnız [QA paketi](../native/ios/repack_qa.sh) yeniden dışa aktarılır. Swift veya oyun kaynakları değişirse tam derleme gerekir.
 
@@ -122,7 +130,7 @@ StoreKit geçerli ürün ve yerelleştirilmiş fiyat döndürdüğünde yeni oyu
 
 [Advertising.swift](../native/ios/Advertising.swift) açılışta reklam yüklemez. İkinci günden itibaren ilk uygun mağaza veya kapanış ekranında [UMP bilgisi](https://developers.google.com/admob/ios/privacy) yenilenir. Ağ yanıtı gelmeden oyuncu ayrılırsa oyun sahnesinde form açılmaz. Gerekli formun ardından `canRequestAds` kontrol edilir. Gerekli gizlilik tercihleri mağazadan yeniden açılabilir.
 
-- [Uyarlanabilir banner](https://developers.google.com/admob/ios/banner) yalnız ayrılan güvenli alana sığdığında gösterilir. Küçük alanlarda klasik uyarlanabilir boyut kullanılır. Kart kapanınca, uygulama arka plana geçince, hak alınınca veya tam ekran işlem başlayınca görünüm kaldırılır.
+- [Uyarlanabilir banner](https://developers.google.com/admob/ios/banner) yalnız ayrılan güvenli alana sığdığında gösterilir. Büyük boyut sığmazsa standart 320×50 banner, yalnızca ayrılan alan yeterliyse gösterilir. Kart kapanınca, uygulama arka plana geçince, hak alınınca veya tam ekran işlem başlayınca görünüm kaldırılır.
 - [Ödüllü reklam](https://developers.google.com/admob/ios/rewarded) yalnız kullanıcının seçtiği deneme kimliğiyle yüklenir. Yalnız SDK'nın kazanım olayı oyun katmanına iletilen `earned` sonucunu üretir. Kapatma ve odak değişikliği ödeme üretmez. İşletim sistemi sinyal oyuna ulaşıp kaydedilmeden süreci kapatırsa yalnız istemci tarafındaki bu yöntem ödemenin korunacağını garanti etmez.
 - `unsigned` yapılandırmasında [Google demo kimlikleri](https://developers.google.com/admob/ios/test-ads) kullanılır. İmzalı adayda iOS uygulaması `ca-app-pub-6107626869594815~9084780266`, banner `ca-app-pub-6107626869594815/3783663769` ve ödüllü birim `ca-app-pub-6107626869594815/1129580260` kullanılır. `test_ads_verified` yalnız AdMob'da [iOS 1.0.0 için test modu](https://support.google.com/admob/answer/17080939) veya katılacak cihazların kaydı doğrulanınca seçilir. Bu giriş konsol ayarını değiştirmez. Test modunda gelir oluşmaz. Manuel genel yayından önce test modu ayrıca kapatılmalıdır. 25 Aralık 2026 tarihli konsol görüntüsü iOS 1.0.0 için test modunun açık olduğunu gösteriyor. İki platform için de Avrupa mesajı Türkçe ve İngilizce olarak her yerde, İngilizce ABD mesajı seçilen 24 eyalette etkin. Fiziksel cihazda test reklamı, kazanım ve onay akışları ayrıca denenmeli.
 - Reklam kişiselleştirmesi, yayıncı birinci taraf kimliği ve SDK'nın yaklaşık konum toplama seçeneği kapatılır. Konum izni veya ATT istemi eklenmez. UMP onayı, IDFA izni vermez. Konsolda IDFA mesajı ve kullanıcı yaşıyla ilgili ayarlar ayrıca doğrulanmalıdır. [Google'ın gizlilik kılavuzundaki](https://developers.google.com/admob/ios/privacy/strategies) SKAdNetwork girdileri uygulamanın Info.plist dosyasına yazılır.
