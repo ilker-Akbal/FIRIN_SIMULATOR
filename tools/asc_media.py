@@ -116,7 +116,7 @@ def upload(resource, key, parent, path, old):
             cursor+=len(chunk)
         if cursor!=len(raw): raise RuntimeError('Missing bytes')
         api(dest,'PATCH',{'type':resource,'id':obj['id'],'attributes':{'uploaded':True,'sourceFileChecksum':checksum}})
-    for n in range(25):
+    for n in range(60):
         obj=api(dest)
         if state(obj)=='COMPLETE':
             print('COMPLETE',path.name,flush=True)
@@ -213,7 +213,7 @@ def storefront(root,locales,write):
     return ready
 
 
-def assemble(version):
+def review_draft(version,write=False):
     # The item relation is to the draft version, not the numeric IAP identifier.
     targets={}
     for product,suffix in PRODUCTS.items():
@@ -232,6 +232,9 @@ def assemble(version):
             raise RuntimeError('An unexpected submission exists')
         draft=active[0]
     else:
+        if not write:
+            print('No open review draft')
+            return
         draft=reserve('reviewSubmissions',{'platform':'IOS'},'app',{'type':'apps','id':APP})
     draft_path='/v1/reviewSubmissions/'+draft['id']
     if draft['attributes']['state']!='READY_FOR_REVIEW':
@@ -249,6 +252,9 @@ def assemble(version):
             result.add((entry['type'],entry['id']))
         return result
     before=contents()
+    print('Review draft',draft['attributes']['state'],'items',len(before),'of',len(targets),
+          'missing',[label for key,label in targets.items() if key not in before],flush=True)
+    if not write: return
     for target,label in targets.items():
         if target in before: continue
         kind,item_id=target
@@ -297,7 +303,9 @@ if __name__=='__main__':
             ready=storefront(root, locales, mode=='upload')
             if mode=='assemble':
                 if not ready: raise RuntimeError('Storefront media incomplete')
-                assemble(version)
+                review_draft(version,True)
+            elif mode=='inspect' and ready:
+                review_draft(version)
             if mode=='upload':
                 products(root,False)
                 storefront(root,locales,False)

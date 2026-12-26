@@ -52,5 +52,5 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
-          MEDIA_MODE: ${{ github.event_name == 'push' && 'assemble' || inputs.mode }}
+          MEDIA_MODE: ${{ github.event_name == 'push' && 'inspect' || inputs.mode }}
         run: /usr/bin/python3 -I tools/asc_media.py "$MEDIA_MODE"
