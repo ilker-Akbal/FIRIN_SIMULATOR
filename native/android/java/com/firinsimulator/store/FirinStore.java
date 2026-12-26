@@ -57,7 +57,10 @@ public final class FirinStore extends GodotPlugin {
                     case "consent": ads.consent(); break;
                     case "privacy": ads.privacy(); break;
                     case "banner": ads.slot(command); break;
-                    case "reward": ads.reward(command.getString("attempt")); break;
+                    case "day_preload": ads.preloadDay(); break;
+                    case "day_show": ads.showDay(); break;
+                    case "day_discard": ads.discardDay(); break;
+                    case "reward": ads.reward(command.getString("attempt"), command.optString("kind")); break;
                     default: log("unsupported command");
                 }
             } catch (JSONException malformed) {

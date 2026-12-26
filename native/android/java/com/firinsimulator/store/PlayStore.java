@@ -13,10 +13,13 @@ import org.json.JSONObject;
 import static com.android.billingclient.api.BillingClient.BillingResponseCode.*;
 import static com.android.billingclient.api.BillingClient.ProductType.INAPP;
 
-/** Two permanent Play products. No consume path and no exchange of rights across stores. */
+/** Permanent entitlements and consumable coins share validation, not fulfilment. */
 final class PlayStore {
     private static final Map<String,String> IDS = new LinkedHashMap<>();
     static {
+        IDS.put("coins_150", "coins_150");
+        IDS.put("coins_500", "coins_500");
+        IDS.put("coins_1200", "coins_1200");
         IDS.put("remove_banners", "remove_banners");
         IDS.put("neighborhood_orders", "neighborhood_orders");
     }
@@ -169,9 +172,10 @@ final class PlayStore {
         boolean pending = false;
         Set<String> active = new LinkedHashSet<>();
         Map<String,String> replay = new HashMap<>();
+        Map<String,Integer> quantities = new HashMap<>();
         for (Purchase purchase : list) {
             List<Purchase.Product> products = purchase.getProductsList();
-            if (products.size() != 1 || products.get(0).getQuantity() != 1) {
+            if (products.size() != 1) {
                 trustworthy = false;
                 continue;
             }
@@ -180,6 +184,12 @@ final class PlayStore {
                 if (id.getValue().equals(products.get(0).getProductId())) product = id.getKey();
             }
             if (product == null) continue;
+            int quantity = products.get(0).getQuantity();
+            boolean coin = product.startsWith("coins_");
+            if (quantity < 1 || quantity > 999 || (!coin && quantity != 1)) {
+                trustworthy = false;
+                continue;
+            }
             if (purchase.getPurchaseState() == Purchase.PurchaseState.PENDING) {
                 pending = true;
                 continue;
@@ -189,8 +199,11 @@ final class PlayStore {
                 trustworthy = false;
                 continue;
             }
-            active.add(product);
-            if (!purchase.isAcknowledged()) replay.put(purchase.getPurchaseToken(), product);
+            if (!coin) active.add(product);
+            if (coin || !purchase.isAcknowledged()) {
+                replay.put(purchase.getPurchaseToken(), product);
+                quantities.put(purchase.getPurchaseToken(), quantity);
+            }
         }
         boolean complete = full && trustworthy;
         if (complete) {
@@ -208,16 +221,26 @@ final class PlayStore {
         for (Map.Entry<String,String> e : replay.entrySet()) {
             pendingAck.put(e.getKey(), e.getValue());
             if (!acknowledging.contains(e.getKey())) {
-                bridge.send("purchase", "product", e.getValue(), "token", e.getKey());
+                bridge.send("purchase", "product", e.getValue(), "token", e.getKey(),
+                    "quantity", quantities.get(e.getKey()));
             }
         }
         if (pending) return "pending";
         if (key == null) return "unavailable";
-        return trustworthy && (full || !active.isEmpty()) ? "success" : "error";
+        return trustworthy && (full || !active.isEmpty() || !replay.isEmpty()) ? "success" : "error";
     }
 
     void finish(String token) {
         if (!pendingAck.containsKey(token) || !acknowledging.add(token)) return;
+        if (pendingAck.get(token).startsWith("coins_")) {
+            client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(token).build(),
+                (result, consumed) -> bridge.post(() -> {
+                    acknowledging.remove(token);
+                    if (result.getResponseCode() == OK && token.equals(consumed)) pendingAck.remove(token);
+                    else FirinStore.log("Play consumption deferred to next sync");
+                }));
+            return;
+        }
         client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build(),
             result -> bridge.post(() -> {
                 acknowledging.remove(token);

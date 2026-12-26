@@ -1,0 +1,35 @@
+name: Android bridge check
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/monetization-4]
+    paths:
+      - 'native/android/**'
+      - '.github/workflows/android-bridge-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Prepare the stock Godot Android project
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          echo "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz" | sha256sum -c -
+          unzip -p templates.tpz templates/android_source.zip > android_source.zip
+          python3 "$GITHUB_WORKSPACE/native/android/prepare.py" --template "$RUNNER_TEMP/android_source.zip"
+      - name: Compile Billing and AdMob code with demo ad units
+        working-directory: android/build
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          ./gradlew --no-daemon --console=plain :compileStandardDebugJavaWithJavac :checkStandardDebugDuplicateClasses

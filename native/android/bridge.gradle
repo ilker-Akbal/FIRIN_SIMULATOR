@@ -16,11 +16,17 @@ android {
             manifestPlaceholders.firinAdApp = 'ca-app-pub-3940256099942544~3347511713'
             buildConfigField 'String', 'FIRIN_BANNER', '"ca-app-pub-3940256099942544/9214589741"'
             buildConfigField 'String', 'FIRIN_REWARDED', '"ca-app-pub-3940256099942544/5224354917"'
+            buildConfigField 'String', 'FIRIN_DAY', '"ca-app-pub-3940256099942544/1033173712"'
+            buildConfigField 'String', 'FIRIN_SHIFT', '"ca-app-pub-3940256099942544/5224354917"'
+            buildConfigField 'String', 'FIRIN_SPEED', '"ca-app-pub-3940256099942544/5224354917"'
         }
         release {
             manifestPlaceholders.firinAdApp = 'ca-app-pub-6107626869594815~3564171913'
             buildConfigField 'String', 'FIRIN_BANNER', '"ca-app-pub-6107626869594815/4155887216"'
             buildConfigField 'String', 'FIRIN_REWARDED', '"ca-app-pub-6107626869594815/3629594406"'
+            buildConfigField 'String', 'FIRIN_DAY', '"ca-app-pub-6107626869594815/9876945151"'
+            buildConfigField 'String', 'FIRIN_SHIFT', '"ca-app-pub-6107626869594815/9923891665"'
+            buildConfigField 'String', 'FIRIN_SPEED', '"ca-app-pub-6107626869594815/1500119506"'
         }
     }
 }

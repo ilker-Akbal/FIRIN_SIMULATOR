@@ -9,6 +9,9 @@ import android.widget.FrameLayout;
 import com.godot.game.BuildConfig;
 import com.google.android.gms.ads.*;
 import com.google.android.gms.ads.rewarded.*;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
+import android.os.SystemClock;
 import com.google.android.ump.*;
 import org.json.JSONObject;
 
@@ -24,7 +27,10 @@ final class Ads {
     private Rect reserved;
     private AdView banner;
     private String attempt;
-    private boolean paid;
+    private boolean paid, showingReward;
+    private InterstitialAd dayAd;
+    private long loadedAt;
+    private int dayRequest;
 
     Ads(FirinStore bridge, Activity host) {
         this.bridge = bridge;
@@ -96,6 +102,7 @@ final class Ads {
             return;
         }
         form = true;
+        discardDay();
         UserMessagingPlatform.showPrivacyOptionsForm(host, error -> bridge.post(() -> {
             form = false;
             allowed = false;
@@ -143,7 +150,7 @@ final class Ads {
 
     void setRemoved(boolean value) {
         removed = value;
-        if (removed) reserved = null;
+        if (removed) { reserved = null; discardDay(); }
         visibility();
     }
 
@@ -235,7 +242,60 @@ final class Ads {
         FirinStore.log("banner removed");
     }
 
-    void reward(String id) {
+    void discardDay() {
+        dayRequest++;
+        dayAd = null;
+    }
+
+    void preloadDay() {
+        if (!eligible || removed || !canRequest()) return;
+        int request = ++dayRequest;
+        InterstitialAd.load(host, BuildConfig.FIRIN_DAY, new AdRequest.Builder().build(),
+            new InterstitialAdLoadCallback() {
+                @Override public void onAdLoaded(InterstitialAd ad) {
+                    bridge.post(() -> {
+                        if (request != dayRequest || !canRequest() || removed) return;
+                        dayAd = ad;
+                        loadedAt = SystemClock.elapsedRealtime();
+                    });
+                }
+                @Override public void onAdFailedToLoad(LoadAdError error) {
+                    FirinStore.log("day ad unavailable " + error.getCode());
+                }
+            });
+    }
+
+    void showDay() {
+        InterstitialAd cached = dayAd;
+        discardDay();
+        if (cached == null || removed || !eligible || !canRequest() || !host.hasWindowFocus()
+                || SystemClock.elapsedRealtime() - loadedAt >= 3300000L || !bridge.begin("day_show")) return;
+        cached.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override public void onAdDismissedFullScreenContent() {
+                bridge.post(() -> bridge.end("day_show"));
+            }
+            @Override public void onAdFailedToShowFullScreenContent(AdError error) {
+                bridge.post(() -> bridge.end("day_show"));
+            }
+        });
+        try {
+            cached.show(host);
+        } catch (RuntimeException error) {
+            bridge.end("day_show");
+        }
+    }
+
+    void reward(String id, String kind) {
+        String unit;
+        switch (kind) {
+            case "speed": unit = BuildConfig.FIRIN_SPEED; break;
+            case "cashier":
+            case "assistant": unit = BuildConfig.FIRIN_SHIFT; break;
+            case "daily": unit = BuildConfig.FIRIN_REWARDED; break;
+            default:
+                bridge.send("status", "action", "reward", "status", "unavailable", "attempt", id);
+                return;
+        }
         if (id.isEmpty() || attempt != null || !eligible || !canRequest() || !bridge.begin("reward")) {
             bridge.send("status", "action", "reward", "status", "unavailable", "attempt", id);
             return;
@@ -243,7 +303,11 @@ final class Ads {
         attempt = id;
         paid = false;
         FirinStore.log("rewarded load after explicit tap");
-        RewardedAd.load(host, BuildConfig.FIRIN_REWARDED, new AdRequest.Builder().build(),
+        showingReward = false;
+        root.postDelayed(() -> {
+            if (!showingReward && id.equals(attempt)) fail(id, "unavailable");
+        }, 30000);
+        RewardedAd.load(host, unit, new AdRequest.Builder().build(),
             new RewardedAdLoadCallback() {
                 @Override public void onAdFailedToLoad(LoadAdError error) {
                     bridge.post(() -> {
@@ -265,6 +329,7 @@ final class Ads {
             fail(id, "cancelled");
             return;
         }
+        showingReward = true;
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
             @Override public void onAdFailedToShowFullScreenContent(AdError error) {
                 bridge.post(() -> fail(id, "error"));
@@ -301,6 +366,7 @@ final class Ads {
     }
 
     void destroy() {
+        discardDay();
         root.removeOnLayoutChangeListener(resize);
         attempt = null;
         reserved = null;
