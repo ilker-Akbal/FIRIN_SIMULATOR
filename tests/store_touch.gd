@@ -129,7 +129,8 @@ func gestures(seed: Dictionary):
 func marketplace(seed: Dictionary):
 	reset_card(seed,"market")
 	await send({"type":"ready","environment":"mock"})
-	await send({"type":"products","prices":{"neighborhood_orders":"₺249,99","remove_banners":"₺119,99"}})
+	await send({"type":"products","prices":{"neighborhood_orders":"₺249,99","remove_banners":"₺119,99",
+		"coins_150":"₺59,99","coins_500":"₺199,99","coins_1200":"₺399,99"}})
 	await send({"type":"ads","allowed":false,"privacy":true,"issue":"consent"})
 	press("tab_more")
 	check(h.buttons.has("privacy") and h.buttons.has("restore") and not h.buttons.has("retry_ads")
@@ -163,7 +164,7 @@ func marketplace(seed: Dictionary):
 			h.hit = 108
 			h.redraw_card() # A changed safe area can legitimately replace the banner.
 			var start: int = provider.count("banner")
-			for page in ["packs","gear","bonus","more"]:
+			for page in ["packs","coins","gear","bonus","more"]:
 				press("tab_"+page)
 				await frames(6)
 				var sc: ScrollContainer = h.body.get_parent()
@@ -173,10 +174,10 @@ func marketplace(seed: Dictionary):
 				var tag := "%s %d %s" % [language,width,page]
 				check(safe.grow(2).encloses(panel.get_global_rect()),tag+" panel in safe area")
 				check(h.body.size.x <= sc.size.x+1 and sc.size.y >= h.hit,tag+" body width fits and one control is visible")
-				for id in ["tab_packs","tab_gear","tab_bonus","tab_more","close"]:
+				for id in ["tab_packs","tab_coins","tab_gear","tab_bonus","tab_more","close"]:
 					var rect: Rect2 = h.buttons[id].get_global_rect()
 					check(safe.encloses(rect) and rect.size.y >= h.hit,tag+" "+id)
-				for id in ["neighborhood_orders","remove_banners","wrapping","tray_cart","reward","restore"]:
+				for id in ["neighborhood_orders","remove_banners","wrapping","tray_cart","reward","restore","coins_150","coins_500","coins_1200"]:
 					if h.buttons.has(id):
 						var rect: Rect2 = h.buttons[id].get_global_rect()
 						check(sc.get_global_rect().grow(1).encloses(rect),tag+" action in first view "+id)
