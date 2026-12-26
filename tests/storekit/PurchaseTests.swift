@@ -59,6 +59,31 @@ final class PurchaseTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledPurchase() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Requires StoreKit error simulation") }
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "Local", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: url)
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        defer {
+            FirinNative.current?.stop()
+            FirinNative.current = nil
+            session.resetToDefaultState()
+        }
+        let bridge = start(4)
+        bridge.handle("products", [:])
+        _ = try await event("products")
+        try await session.setSimulatedError(.generic(.userCancelled), forAPI: .purchase)
+        bridge.handle("buy", ["product": "remove_banners"])
+        let status = try await event("status") { $0["action"] as? String == "buy" }
+        XCTAssertEqual(status["status"] as? String, "cancelled")
+        _ = try await event("overlay") { $0["active"] as? Bool == false }
+        XCTAssertFalse(events.contains { $0["type"] as? String == "purchase" })
+        print("FirinStoreKit LOCAL simulated user cancellation dismissed without a purchase")
+    }
+
+    @MainActor
     func testLocalStoreKit() async throws {
         let config = try XCTUnwrap(Bundle.main.url(forResource: "Local", withExtension: "storekit"))
         let session = try SKTestSession(contentsOf: config)
