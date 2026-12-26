@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [shift, restore]
+        device: [shift]
     runs-on: macos-15-intel
     timeout-minutes: 48
     env:

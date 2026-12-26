@@ -183,12 +183,27 @@ func native_cancellations():
 			press("tab_bonus")
 		check(c.ads_allowed and h.buttons.has(button),"demo reward available with consent")
 		if errors: return
-		press(button)
-		check(c.activity=="reward" and c.reward_kind==("shift" if action=="shift" else "daily"),"dispatched "+action+" placement")
-		if errors: return
-		# The host checks the SDK's impression event and captures the system
-		# screen independently of the render loop behind the fullscreen ad.
-		await get_tree().create_timer(60).timeout
+		# Simulator only. Model a second player tap after an SDK timeout.
+		# No ad content is touched and the host still requires a real impression.
+		var before: Dictionary = sim.snapshot()
+		for attempt in 3:
+			if attempt:
+				note("Google sample timed out, waiting for a fresh opt-in")
+				deadline = Time.get_ticks_msec()+20000*attempt
+				while Time.get_ticks_msec() < deadline: await get_tree().process_frame
+			press(button)
+			check(c.activity=="reward" and c.reward_kind==("shift" if action=="shift" else "daily"),"dispatched "+action+" placement")
+			if errors: return
+			deadline = Time.get_ticks_msec()+95000
+			while (c.activity!="" or c.overlay) and Time.get_ticks_msec()<deadline:
+				await get_tree().process_frame
+			if c.ad_checks.get("reward") not in ["timeout","failed 5"]: return
+			check(not game.pause.native and not c.earned and c.status=="unavailable"
+					and sim.s.cash==before.cash and sim.s.phase==before.phase and sim.s.free_shift==before.free_shift
+					and sim.s.reward_offer==before.reward_offer,"timeout keeps cash, wages and reward offer unchanged")
+			if action=="shift": check(not h.buttons.open.disabled,"paid checkout after timeout")
+			if errors: return
+		check(false,"Google demo unit never presented")
 		return
 	if action == "restore": h.show_card("pause")
 	var fresh: bool = c.environment == "" and not c.overlay

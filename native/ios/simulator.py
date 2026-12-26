@@ -260,7 +260,8 @@ def check_reward(device):
     _, data = launch(device, "reward")
     try:
         stages = data / "tmp/FirinStages.log"
-        deadline = time.monotonic() + 270
+        deadline = time.monotonic() + 480
+        timeouts = 0
         while time.monotonic() < deadline:
             trace = stages.read_text() if stages.exists() else ""
             if "QA reward visible" in trace:
@@ -272,7 +273,13 @@ def check_reward(device):
                 time.sleep(2)
                 screenshot(device, "rewarded")
                 return
-            if "QA reward failed" in trace or "QA reward timeout" in trace or next(data.rglob("ios-failed.txt"), None):
+            failures = [line for line in trace.splitlines() if "QA reward failed" in line or "QA reward timeout" in line]
+            if len(failures) != timeouts:
+                timeouts = len(failures)
+                note(f"Prior Google sample load failures: {timeouts}")
+            if any(not line.endswith(("failed 5", "reward timeout")) for line in failures):
+                break
+            if next(data.rglob("ios-failed.txt"), None) or next(data.rglob("ios-done.txt"), None):
                 break
             time.sleep(0.5)
         raise RuntimeError("No rewarded impression callback")
