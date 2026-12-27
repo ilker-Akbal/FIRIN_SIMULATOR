@@ -1,6 +1,51 @@
 # Günışığı Fırını · iOS 1.0.0
 
+## RC6 · 1.0.0 (5)
+
+**27 Aralık 2026, 03.07 TSİ** · [App Review](https://appstoreconnect.apple.com/apps/6851883701/distribution/reviewsubmissions) · [Gönderim kaydı](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52029240454)
+
+Apple, iOS 1.0.0 (5) sürümü ile Reklamları Kaldır, Mahalle Siparişleri, 150, 500 ve 1.200 para paketlerini aynı başvuruda teslim aldı. App Store Connect API’sinde başvuru zamanı `2026-12-27T00:07:32.355Z` olarak kaydedildi. Son okumada uygulama ve beş ürünün her biri `WAITING_FOR_REVIEW` durumundaydı. Yayın seçeneği `MANUAL` olarak doğrulandı. Onaydan sonra uygulamayı yayımlamak için ayrı bir işlem gerekiyor.
+
+[İmzalı kaynak 777371c](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/777371c44c7480031751aa011379eacb14af79f3) · [App Store yüklemesi](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52018678648) · [Apple sürümü](https://appstoreconnect.apple.com/apps/6851883701/distribution/ios/version/inflight)
+
+27 Aralık 2026’da Xcode 27.2 ve iOS 27.2 SDK ile alınan arşiv, Apple’ın geçerli olarak işlediği Build 5’tir. Minimum iOS 15.0, kayıt şeması 12. App Store için imzalanan pakette test tanısı kapalı. Beş AdMob birimi gerçek uygulama kimliğini kullanıyor. AdMob’un sürüm test ayarı ayrıca yönetilir. Simülatör denemeleri yalnız Google örnek birimlerini kullanır.
+
+- [Godot 4.7.2](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52024024279) altı grupta 3.269 kontrolü geçti. Ücretler ve ödüller 266, banner 55, mağaza ve dokunma 313, canlı oyun 238, kurallar 980 ve oynanış akışı 1.417 kontrol içeriyor. Ek iOS masaüstü koşusu hatasız tamamlandı.
+- [Yerel StoreKit](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52018219915) iki testi geçti. [Android köprüsü](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52017992515) derlendi. Bu çalışmalar fiziksel cihazda yeni bir satın alma veya canlı reklam gösterimi içermez.
+- **Kasa** kartında ücretli açılış ve tek reklamla o günün vardiya maaşlarını karşılama aynı açılış kontrollerini kullanır. Reklamlı açılışta o günkü maaşlar kasadan çıkmaz. Tanıtım ücreti ve işe alım koşulları korunur. **Satın alımları geri yükle** ve gizlilik işlemleri **Duraklatma** menüsüne taşındı.
+- Uygulamanın ve beş ürünün 142 pazarı birebir eşleşiyor. Yeni ülkeler kendiliğinden eklenmiyor. Apple’ın bölge kaydında `AVAILABLE_FOR_SALE_UNRELEASED_APP` ile `CANNOT_SELL` birlikte dönüyor. Bu listeden satış onayı veya her ülkede adres gizliliği sonucu çıkarılamaz. Apple arayüzünde 142 bölge için `Available on App Release` yazıyor. Ücretsiz ve ücretli sözleşmeler etkin. Yayın ayarı manuel.
+
+### Cihaz ve mağaza kontrolleri
+
+[iPhone 17 Pro Max](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52018139568/job/160840161913), [iPhone 12](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52018139568/job/160840161858) ve [iPad Pro 13](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52018139568/job/160840161863) simülatörlerinin her birinde 101 kontrol geçti. Kontrollerin bir bölümü deneme sağlayıcısıyla yapıldı. Ürün fiyatları StoreKit’ten geldi. iPhone 12’de ilk banner isteği zaman aşımına uğradı, sonraki denemede Google örnek bannerı göründü. [Satın alma iptali](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52024024321/job/160861771548) 26 kontrolden geçti. [Geri yükleme iptali](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52024024321/job/160854729804) 24 kontrolden geçti. İlk denemelerde simülatörün geç açılması ve iptal dokunuşunun oyun kartı kapandıktan sonra ulaşması nedeniyle zaman aşımı görüldü. Test artık Apple ekranındaki dokunuşun tamamlanmasını da bekliyor. Oyunun imzalı kodu değişmedi.
+
+[Kasa](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52023612399) ve [Mağaza](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52025089931) için iPhone SE simülatöründe Google örnek reklamlarının yükleme, gösterim ve ödül olayları alındı. İlk denemelerde zaman aşımı görüldü. Oyunda otomatik yeniden deneme yok. Kasa hareketi, gün sonu hesabı, kesinti ve tekrar eden ödül davranışı ayrıca oyun testleriyle kontrol edildi.
+
+[Mağaza görselleri](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52022065857/attempts/2) iki dilde, iPhone ve iPad için dörder oyun ekranı içeriyor. Üç para paketine de inceleme görüntüsü eklendi. [Gönderim öncesi son kontrol](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52022880597/attempts/2) gizlilik etiketi yayımlandıktan sonra Build 5 ve beş ürünü aynı taslakta doğruladı. Altı öğe de hazırdı. Türkçe ve İngilizce bilgilerde eksik alan bulunmadı.
+
+### Gizlilik ve reklamlar
+
+[Gizlilik politikası](https://ilker-akbal.github.io/firin/tr/privacy/) ve [destek](https://ilker-akbal.github.io/firin/tr/support/) sayfalarının İngilizce karşılıkları da güncellendi. [Apple beyanı](https://appstoreconnect.apple.com/apps/6851883701/distribution/privacy) için SDK bildirimleri ve [iOS reklam kodu](../native/ios/Advertising.swift) birlikte kontrol edilir. Bu tablo kullanılan SDK’ların veri türlerini ve bu sürümün kullanım amaçlarını özetler.
+
+| Veri türü | Amaç | Kimlikle bağlantı |
+| --- | --- | --- |
+| Yaklaşık konum, ürün etkileşimi | Üçüncü taraf reklamları, analiz, uygulama işlevselliği | Var |
+| Cihaz kimliği, reklam verileri | Üçüncü taraf reklamları, analiz | Var |
+| Performans verileri | Üçüncü taraf reklamları, analiz, uygulama işlevselliği | Yok |
+| Çökme verileri | Analiz | Yok |
+| Diğer tanılama verileri | Üçüncü taraf reklamları, analiz | Yok |
+
+Google SDK bildirimi, cihaz kimliğinin takip için kullanılabildiğini de belirtir. Bu sürüm ATT izni istemez. Kişiselleştirme, yayıncıya ait birinci taraf kimliği ve konum servislerinden yaklaşık konum toplama kapalıdır. IP adresinden yaklaşık konum çıkarılabilir. Reklam isteği UMP kontrolünden geçer ve kişiselleştirilmemiş reklam ister. [Google’ın rehberi](https://developers.google.com/admob/ios/privacy/data-disclosure) ve [Apple’ın tanımları](https://developer.apple.com/app-store/app-privacy-details/) yeni SDK veya reklam ortağı eklenirken tekrar değerlendirilmelidir.
+
+Apple’da yedi veri türünün yer aldığı gizlilik etiketi yayımlandı. AdMob’da Avrupa ve ABD eyaletleri için yayımlanmış izin mesajlarında Fırın’ın iOS ve Android kayıtları seçili. Veri uygulamaları değişirse beyanı da güncelleyin. Türkçe ve İngilizce destek ve gizlilik sayfaları ile [app-ads.txt](https://ilker-akbal.github.io/app-ads.txt) yayında kontrol edildi.
+
+**AdMob iOS 1.0.0** için [sürüme özel test modu](https://admob.google.com/v2/settings/test-apps) kapatıldı ve sayfa yenilenerek doğrulandı. Beş birim imzalı arşivle eşleşiyor. Uygulamaya özel reklam derecesi G (Genel Kitleler). Aynı sürüm numarasını kullanan TestFlight kopyalarında da canlı reklam çıkabilir. Deneme için kayıtlı bir test cihazı kullanın. Canlı reklama tıklamayın.
+
+AdMob uygulama onayı hâlâ “İnceleme gerekli” durumunda. Oyun App Store’dan indirilebilir olduğunda [mağaza bağlantısını](https://support.google.com/admob/answer/9989980) ekleyin ve incelemeyi tamamlayın. Bu aşamaya kadar reklam gösterimi sınırlı kalabilir. Android test ve yayın ayarları değiştirilmedi.
+
 ## RC5 · 1.0.0 (4)
+
+Aşağıdaki eski sürüm notları, dönemin test koşullarını anlatır. Güncel reklam ve yayın durumu için bu belgenin başındaki Build 5 bölümünü kullanın.
 
 27 Aralık 2026 · [İmzalı kaynak abb689a](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/abb689a4eccdff2d136d8087c311e77d62c72c5b) · [Arşiv, imza ve yükleme](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52012938361/attempts/2) · [Apple test bilgileri](https://appstoreconnect.apple.com/teams/3fdf1fac-2adf-4d3c-95a1-9ff86fb620f3/apps/6851883701/testflight/ios/5b789c72-3482-4f7d-bf7d-d1435c49caef)
 
@@ -157,7 +202,7 @@ Simülatörde `target=devices` iki cihazı, `iphone` veya `ipad` tek cihazı, `p
 
 | Mantıksal ürün | Apple Non-Consumable kimliği |
 | --- | --- |
-| Banner Reklamlarını Kaldır | `com.firinsimulator.bakery.remove_banners` |
+| Reklamları Kaldır | `com.firinsimulator.bakery.remove_banners` |
 | Mahalle Siparişleri | `com.firinsimulator.bakery.neighborhood_orders` |
 
 Yeni tüketilebilir paketlerde `com.firinsimulator.bakery.coins_150`, `com.firinsimulator.bakery.coins_500` ve `com.firinsimulator.bakery.coins_1200` kullanılır. Doğrulanmış işlemde miktar, ürün türü, paket ve ortam kontrol edilir. Bakiye ile işlem özeti aynı kayda yazılır. Yedek de güncellendikten sonra `finish()` çağrılır. Yarım kalan teslim `Transaction.unfinished` ile yeniden denenebilir. Para paketleri kalıcı hak listesine eklenmez.
@@ -170,11 +215,11 @@ StoreKit geçerli ürün ve yerelleştirilmiş fiyat döndürdüğünde yeni oyu
 
 ## Reklamlar, onay ve gizlilik
 
-[Advertising.swift](../native/ios/Advertising.swift) ilk oyun gününde reklam yüklemez. İkinci günden itibaren ilk uygun ekranda [UMP bilgisi](https://developers.google.com/admob/ios/privacy) yenilenir. İzin ekranı oyun alanında da açılabilir. Gerekli formun ardından `canRequestAds` kontrol edilir. Gerekli gizlilik tercihleri mağazadan yeniden açılabilir.
+[Advertising.swift](../native/ios/Advertising.swift) ilk oyun gününde reklam yüklemez. İkinci günden itibaren ilk uygun ekranda [UMP bilgisi](https://developers.google.com/admob/ios/privacy) yenilenir. İzin ekranı oyun alanında da açılabilir. Gerekli formun ardından `canRequestAds` kontrol edilir. Gerekli olduğunda **Duraklatma → Gizlilik tercihleri** ile onay formu yeniden açılabilir.
 
 - [Uyarlanabilir banner](https://developers.google.com/admob/ios/banner) yalnız ayrılan güvenli alana sığdığında gösterilir. Büyük boyut sığmazsa standart 320×50 banner, yalnızca ayrılan alan yeterliyse gösterilir. Oyun ekranında alt şerit için alan ayrılır. İstasyon kartları, arka plan ve tam ekran işlemler sırasında banner gizlenir. Önceki banner kaldırma hakkı bütün bannerları ve gün geçişi reklamını kapsar.
 - [Ödüllü reklam](https://developers.google.com/admob/ios/rewarded) yalnız kullanıcının seçtiği deneme kimliğiyle yüklenir. Yalnız SDK'nın kazanım olayı oyun katmanına iletilen `earned` sonucunu üretir. Kapatma ve odak değişikliği ödeme üretmez. İşletim sistemi sinyal oyuna ulaşıp kaydedilmeden süreci kapatırsa yalnız istemci tarafındaki bu yöntem ödemenin korunacağını garanti etmez.
-- `unsigned` yapılandırmasında [Google demo kimlikleri](https://developers.google.com/admob/ios/test-ads) kullanılır. İmzalı adayda iOS uygulaması `ca-app-pub-6107626869594815~9084780266`, banner `ca-app-pub-6107626869594815/3783663769` ve mağaza ödülü `ca-app-pub-6107626869594815/1129580260` kullanılır. [Gün geçişi, vardiya ve hız kimlikleri](monetization-4.md) ayrıca doğrulanır. `test_ads_verified` yalnız AdMob'da [iOS 1.0.0 için test modu](https://support.google.com/admob/answer/17080939) veya katılacak cihazların kaydı doğrulanınca seçilir. Bu giriş konsol ayarını değiştirmez. Test modunda gelir oluşmaz. Manuel genel yayından önce test modu ayrıca kapatılmalıdır. 25 Aralık 2026 tarihli konsol görüntüsü iOS 1.0.0 için test modunun açık olduğunu gösteriyor. İki platform için de Avrupa mesajı Türkçe ve İngilizce olarak her yerde, İngilizce ABD mesajı seçilen 24 eyalette etkin. Fiziksel cihazda test reklamı, kazanım ve onay akışları ayrıca denenmeli.
+- `unsigned` yapılandırmasında [Google demo kimlikleri](https://developers.google.com/admob/ios/test-ads) kullanılır. İmzalı adayda iOS uygulaması `ca-app-pub-6107626869594815~9084780266`, banner `ca-app-pub-6107626869594815/3783663769` ve mağaza ödülü `ca-app-pub-6107626869594815/1129580260` kullanılır. [Gün geçişi, vardiya ve hız kimlikleri](monetization-4.md) ayrıca doğrulanır. `test_ads_verified` yalnız AdMob'da [iOS 1.0.0 için test modu](https://support.google.com/admob/answer/17080939) veya katılacak cihazların kaydı doğrulanınca seçilir. Bu giriş konsol ayarını değiştirmez. Test modunda gelir oluşmaz. 27 Aralık 2026’da iOS 1.0.0 için test modu kapatıldı. Aynı sürümü yeniden denemeden önce bir test cihazı kaydedin. İki platform için de Avrupa mesajı Türkçe ve İngilizce olarak her yerde, İngilizce ABD mesajı seçilen 24 eyalette etkin. Fiziksel cihazda test reklamı, kazanım ve onay akışları ayrıca denenmeli.
 - Reklam kişiselleştirmesi, yayıncı birinci taraf kimliği ve SDK'nın yaklaşık konum toplama seçeneği kapatılır. Konum izni veya ATT istemi eklenmez. UMP onayı, IDFA izni vermez. Konsolda IDFA mesajı ve kullanıcı yaşıyla ilgili ayarlar ayrıca doğrulanmalıdır. [Google'ın gizlilik kılavuzundaki](https://developers.google.com/admob/ios/privacy/strategies) SKAdNetwork girdileri uygulamanın Info.plist dosyasına yazılır.
 - SDK gizlilik bildirimleri değişmeden kaynak paketi olarak eklenir. Google Mobile Ads bildirimi cihaz kimliği, yaklaşık konum, reklam verisi, ürün etkileşimi, performans ve tanılama kategorilerini içerir. Cihaz kimliği kaydında sağlayıcı izleme kullanımını da bildirir. UMP bildiriminde yaklaşık konum, performans ve ürün etkileşimi bulunur. [App Privacy yanıtları](https://developers.google.com/admob/ios/privacy/data-disclosure) gerçek imzalı arşivin Xcode gizlilik raporu, konsol yapılandırması ve uygulamanın fiilî davranışıyla karşılaştırılmalıdır.
 

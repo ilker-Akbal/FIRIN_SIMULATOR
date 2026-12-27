@@ -1,10 +1,12 @@
-# Günışığı Fırını · Mağaza ve reklam güncellemesi
+# Günışığı Fırını · iOS 1.0.0 (5)
 
-**27 Aralık 2026 · [TestFlight 1.0.0 (4)](https://appstoreconnect.apple.com/teams/3fdf1fac-2adf-4d3c-95a1-9ff86fb620f3/apps/6851883701/testflight/ios/5b789c72-3482-4f7d-bf7d-d1435c49caef)** kişisel iç testte. [İmzalı kaynak abb689a](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/abb689a4eccdff2d136d8087c311e77d62c72c5b) · [iOS doğrulaması](docs/ios.md) · [Mağaza, reklamlar ve cihazda kontrol edilecekler](docs/monetization-4.md)
+**27 Aralık 2026 · [Build 5](https://appstoreconnect.apple.com/apps/6851883701/testflight/ios/de0f586a-007f-4a6b-a2bc-b3b8f4798d82/metadata)** ve beş satın alma ürünü Apple inceleme sırasına alındı. Türkiye saatiyle 03.07’de altı öğenin tamamı için `WAITING_FOR_REVIEW` doğrulandı. Manuel yayın seçili. Oyun henüz yayımlanmadı.
 
-Uygulamayı silmeden güncelleyin. Build 4 şema 12 kullanır. Güncellenmiş kaydı Build 3 ile açmayın. Bu sürümde **Mağaza → Para**, ekibin günlük maaşı için isteğe bağlı reklamlar, 2× kullanım süresi, oyun içi banner ve iki tamamlanmış günde bir geçiş reklamı eklendi. Kişisel grupta tek testçi var. App Review başlatılmadı ve oyun yayımlanmadı.
+[App Review](https://appstoreconnect.apple.com/apps/6851883701/distribution/reviewsubmissions) · [Gönderim kaydı](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/actions/runs/52029240454) · [İmzalı kaynak](https://github.com/ilker-Akbal/FIRIN_SIMULATOR/commit/777371c44c7480031751aa011379eacb14af79f3) · [iOS doğrulaması](docs/ios.md) · [Önceki Build 4 testleri](docs/monetization-4.md)
 
-Kaynak sürümü 1.0.0-rc5. Android için versionCode 17 ayrıldı. Önceki Windows ve Android RC4 paketleri bu güncellemeyi içermez. Yerel deneme için Godot 4.7.2’de `project.godot` dosyasını açıp F5’e basın.
+Dükkânı açarken **Kasa** kartından ekibin ücretini ödeyebilir veya bir ödüllü reklamla o vardiyanın maaşlarını karşılayabilirsiniz. **Mağaza** dört sekmeye indi. Geri yükleme ve gizlilik işlemleri **Duraklatma** menüsünde.
+
+Kaynak sürümü 1.0.0-rc6. Build 4 ve Build 5 aynı kayıt şemasını kullanır. Uygulamayı silmeden güncelleyin. Şema 12 kaydını Build 3 ile açmayın. Android için versionCode 18 ayrıldı. Daha önce üretilen RC4 paketleri bu değişiklikleri içermez. Yerel deneme için Godot 4.7.2’de `project.godot` dosyasını açıp F5’e basın.
 
 ## İlk günler
 
@@ -37,23 +39,24 @@ Oyun içi bilgi kartları, görevler, mağaza ve yönetim ekranları açıkken z
 
 ## Mağaza ve reklamlar
 
-Ana ekrandaki **Mağaza** beş sekmeyle açılır.
+Ana ekrandaki **Mağaza** dört sekmeyle açılır.
 
 - **Paketler** kalıcı Mahalle Siparişleri paketini ve Reklamları Kaldır ürününü cihaz mağazasından alınan yerel fiyatlarla gösterir. Paketin sahibi okul görevlerine doğrudan geçebilir.
 - **Para** sekmesinden 150, 500 ve 1.200 oyun parası alabilirsiniz. Paketler tekrarlanabilir. Kasa artışı faaliyet kârını etkilemez. Para bu kayıtta kalır. Kalıcı ürünleri geri yüklemek harcanmış veya önceki kayıttaki parayı yeniden vermez.
 - **Ekipman** içindeki paketleme seti ve tepsi arabası hazırlıkta bir kez oyun parasıyla alınır. Harcama yatırıma yazılır. Ekipmanlar kayıtla birlikte kalır.
 - **Ödül** ikinci günden itibaren satışlı bir kapanışın ardından satış başına bir para, en fazla 24 para sunar. İsteğe bağlı reklamın kazanım sinyali aynı teklif için bir kez ödeme yapar. Erken kapatma ödeme sağlamaz. Teklif alınana kadar korunur.
-- **Diğer** bölümünde satın alımları geri yükleyebilir ve gerektiğinde gizlilik tercihlerini değiştirebilirsiniz.
+
+**Duraklatma** menüsünde gizlilik politikasına ulaşabilir, gerekli bölgelerde gizlilik tercihlerini değiştirebilir ve mobilde kalıcı satın alımları geri yükleyebilirsiniz.
 
 İkinci günden itibaren reklam isteği yapılabildiğinde oyun ekranının altında, mağazada ve kapanışta banner için yer ayrılır. Banner kaldırma hakkı varsa veya yükleme başarısız olursa boşluk kalmaz. Bir sonraki ziyarette yeniden denenebilir. Banner kaldırıldığında isteğe bağlı ödüllü reklam kullanılabilir.
 
 İki oyun günü tamamlandığında **Yeni güne başla** düğmesi hazır bir geçiş reklamını bir kez gösterebilir. Oyun yüklemeyi beklemez. Kapanışta ödüllü reklam izlediyseniz ikinci bir reklam çıkmaz. Mevcut banner kaldırma hakkınız geçiş reklamını da kapatır.
 
-Mobilde hazırlık sırasında **Ekip** ekranından, işe aldığınız kasiyer için 18, raf çırağı için 24 parayı birer ödüllü reklamla o günün bordrosundan düşebilirsiniz. Seçtiğiniz çalışan o gün vardiyaya girer. Ertesi gün normal maaşı geçerlidir.
+Mobilde **Ekip** ekranından vardiyaya katılacak çalışanları seçin. **Kasa** kartında maaş ödemesi varsa iki seçenek görürsünüz. **Dükkânı aç** gösterilen tutarı öder. **Reklam izle** seçeneğinde ödül kazanılınca dükkân açılır. O gün kasiyerin 18 ve raf çırağının 24 para tutarındaki ücretlerinden yalnızca vardiyaya seçilenlerin ücreti karşılanır. İkisi birlikte çalışıyorsa tek reklam 42 para karşılar. Yoğun gün seçtiyseniz iki yöntemde de 12 para tanıtım gideri ödersiniz. Ödül kazanılmazsa dükkân açılmaz ve ücret kesilmez. İşe alım ve ertesi günün maaşları değişmez.
 
 Mobilde ikinci günden itibaren 2× hız için ilk 10 gerçek dakika ücretsizdir. Sayaç yalnızca 2× açıkken ve oyun ilerlerken çalışır. Süre bitince oyun 1× hızına döner. Hız düğmesine dokunup reklamı tamamlarsanız 10 dakika daha 2× kullanabilirsiniz. Gün değişiminde ve yeniden açılışta kalan süre korunur. Reklam köprüsü bulunmayan masaüstü sürümünde hız sınırlaması yoktur.
 
-İç test sürümünde **Mağaza → Diğer → Reklam tanısı · TEST** üzerinden StoreKit sorgusunu ve uygulanan hakkı ayrı inceleyebilirsiniz. Tanı ile hata sonrasında gösterilen elle reklam deneme düğmesi yalnız iç test sinyali alan sürümlerde açılır.
+İç test sürümünde **Duraklatma → Reklam tanısı · TEST** üzerinden StoreKit sorgusunu ve uygulanan hakkı ayrı inceleyebilirsiniz. Tanı ile hata sonrasında gösterilen elle reklam deneme düğmesi yalnız iç test sinyali alan sürümlerde açılır.
 
 Tanı ekranı UMP yanıtı, `canRequestAds`, SDK başlangıcı, banner ve ödüllü reklamın son durumunu gösterir. Ekrana geçince banner gizlenir. Yeni istek gönderilmez. Son 16 olay yalnızca bellekte tutulur. Hesap, cihaz, makbuz ve işlem kimliği kaydedilmez. Bu ekrandan oyun parası veya ürün hakkı verilmez.
 
@@ -88,7 +91,7 @@ RC3 kontrollerinde oyun ve arayüz 1.381/1.381, masaüstü iOS senaryosu 61/61, 
 
 - [Apple’ın uygulama gönderme koşulları](https://developer.apple.com/app-store/submitting/) uyarınca cihaz arşivi için Xcode 27 ve iOS SDK 27 veya üzeri gerekir. Bu dal [xcode-27 çalıştırıcısında](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) Xcode 27.2 seçer. Hedef iOS 15.0 olarak kalır. Önce imzasız cihaz arşiviyle deneyin. İş akışında `mode=unsigned` ve `simulator=false` seçin.
 - Intel simülatör paketi yalnız uyumluluk testi için eski 26.x araç zincirini kullanır. İmzalı arşiv ve IPA ayrı denetlenir. Simülatör testi Xcode 27 cihaz testinin yerini tutmaz. İmzalı çalışma sadece önceden yetkilendirilmiş sürüm dalında mümkündür.
-- Kişisel TestFlight öncesi doğru AdMob test uygulaması veya test cihazı ayarını doğrulayın. Canlı reklam tıklamayın. Hem banner sahibi olmayan testçide gösterimi hem banner kaldırma hakkı olan kullanıcıda gizlenmesini, erken kapatma ile kazanılmış ödülü ve StoreKit geri yüklemeyi kontrol edin. Yeni bir mağaza gönderimi veya herkese açık yayın bu dalın kapsamında yoktur.
+- Kişisel TestFlight öncesi doğru AdMob test uygulaması veya test cihazı ayarını doğrulayın. Canlı reklam tıklamayın. Hem banner sahibi olmayan testçide gösterimi hem banner kaldırma hakkı olan kullanıcıda gizlenmesini, erken kapatma ile kazanılmış ödülü ve StoreKit geri yüklemeyi kontrol edin. App Store için hazırlanan Build 5’te test araçları kapalıdır. Apple’da manuel yayın seçilidir.
 
 ---
 
